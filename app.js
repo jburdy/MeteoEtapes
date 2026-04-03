@@ -550,7 +550,43 @@ function renderHeader(trip) {
       <div class="header-right">
         <span id="header-updated"></span>
       </div>
+    </div>
+    <div id="countdown" class="countdown">
+      <span class="countdown-label">Départ dans</span>
+      <span class="countdown-value"></span>
     </div>`;
+}
+
+/**
+ * 6.2 Compte à rebours jusqu'au premier jour du voyage.
+ * Se cache dès que le premier jour commence.
+ */
+function startCountdown(firstDateStr) {
+  const el = document.getElementById('countdown');
+  if (!el) return;
+
+  const tripStart = new Date(firstDateStr + 'T00:00:00');
+
+  function update() {
+    const diff = tripStart - Date.now();
+    if (diff <= 0) {
+      el.style.display = 'none';
+      return;
+    }
+    const totalSec = Math.floor(diff / 1000);
+    const s = totalSec % 60;
+    const totalMin = Math.floor(totalSec / 60);
+    const m = totalMin % 60;
+    const totalHours = Math.floor(totalMin / 60);
+    const h = totalHours % 24;
+    const d = Math.floor(totalHours / 24);
+    const pad = n => String(n).padStart(2, '0');
+    el.querySelector('.countdown-value').textContent =
+      `${d}j ${pad(h)}h ${pad(m)}m ${pad(s)}s`;
+    setTimeout(update, 1000);
+  }
+
+  update();
 }
 
 /**
@@ -870,6 +906,7 @@ async function init() {
   _currentJourneys = journeys;
 
   renderHeader(trip);
+  startCountdown(trip.stages[0].date);
 
   // Construire la structure tableau
   const container = document.getElementById('cards-container');

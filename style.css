@@ -114,6 +114,35 @@ body {
   font-style: italic;
 }
 
+.countdown {
+  text-align: center;
+  margin-top: var(--space-md);
+  margin-bottom: var(--space-xs);
+}
+
+.countdown-label {
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+  margin-bottom: 6px;
+}
+
+.countdown-value {
+  display: inline-block;
+  font-family: var(--font-serif);
+  font-size: 2.4rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+  background: linear-gradient(135deg, var(--color-transit) 0%, #c0634a 50%, #d4813a 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
 /* -----------------------------------------------
    Tableau des journées
    ----------------------------------------------- */
