@@ -5,12 +5,8 @@
 
 :root {
   /* =============================================
-     Pico Override - Mode Compact et Pro
+     Pico Override - Mode Compact
      ============================================= */
-  --pico-font-size: 87.5%; /* Réduit la taille de base (14px au lieu de 16px) */
-  --pico-font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  --pico-line-height: 1.4;
-  --pico-border-radius: 0.25rem;
   --pico-spacing: 0.75rem; /* Marges globales plus compactes */
 
   /* Bordures par type de journée */
@@ -54,9 +50,6 @@
 .countdown-value { font-size: 1.75rem; font-weight: bold; color: var(--pico-primary); }
 
 /* Tableau - Mode compact */
-.table-wrapper {
-  overflow-x: auto;
-}
 table th { 
   white-space: nowrap; 
   font-size: 0.75rem;
@@ -170,9 +163,7 @@ tbody tr.row--past:hover {
 
 /* Légendes */
 .table-legend { font-size: 0.8rem; margin-top: 1rem; }
-.table-legend header { padding: 0.5rem 1rem; background: var(--pico-muted-border-color); border-radius: var(--pico-border-radius) var(--pico-border-radius) 0 0;}
 .geo-legend { font-size: 0.75rem; margin-top: 1rem; }
-.geo-legend header { padding: 0.5rem 1rem; background: var(--pico-muted-border-color); border-radius: var(--pico-border-radius) var(--pico-border-radius) 0 0;}
 
 /* Légende des types (dans table legend) */
 .leg-type {
@@ -192,7 +183,6 @@ tbody tr.row--past:hover {
   display: grid;
   grid-template-columns: max-content 1fr;
   gap: 0.5rem 1rem;
-  padding: 1rem;
   margin-bottom: 0;
 }
 .table-legend-grid dt {
@@ -201,16 +191,6 @@ tbody tr.row--past:hover {
 }
 .table-legend-grid dd {
   margin: 0;
-}
-.table-legend-note {
-  margin: 0;
-  padding: 0.75rem 1rem;
-  border-top: 1px solid var(--pico-muted-border-color);
-  font-style: italic;
-  color: var(--pico-muted-color);
-}
-.geo-legend-stages {
-  padding: 1rem;
 }
 .geo-legend-stage {
   margin-bottom: 0.5rem;

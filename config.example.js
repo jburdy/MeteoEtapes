@@ -18,6 +18,9 @@ var TRIP = {
   // (utilisée si departureTime n'est pas précisé sur l'étape)
   defaultDepartureTime: "09:00",
 
+  // Heure d'arrivée par défaut (utilisée pour filtrer la météo sur la journée)
+  defaultArrivalTime: "18:00",
+
   // Liste ordonnée des étapes du voyage
   // Chaque étape = la ville où vous dormez ce soir-là
   stages: [

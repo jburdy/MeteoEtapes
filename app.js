@@ -68,8 +68,9 @@ function validateConfig(trip) {
  *   departureTime?: string
  * }
  */
-function deriveJourneys(stages, defaultDepartureTime) {
+function deriveJourneys(stages, defaultDepartureTime, defaultArrivalTime) {
   const depTime = defaultDepartureTime || '09:00';
+  const arrTime = defaultArrivalTime || '18:00';
   const journeys = [];
 
   stages.forEach((stage, i) => {
@@ -79,7 +80,8 @@ function deriveJourneys(stages, defaultDepartureTime) {
         type: 'depart',
         date: stage.date,
         city: stage.city,
-        departureTime: stage.departureTime || depTime
+        departureTime: stage.departureTime || depTime,
+        arrivalTime: stage.arrivalTime || arrTime
       });
     } else if (stage.city === stages[i - 1].city) {
       // Même ville que la veille → Sur place
@@ -87,7 +89,8 @@ function deriveJourneys(stages, defaultDepartureTime) {
         type: 'sur-place',
         date: stage.date,
         city: stage.city,
-        departureTime: stage.departureTime || depTime
+        departureTime: stage.departureTime || depTime,
+        arrivalTime: stage.arrivalTime || arrTime
       });
     } else {
       // Ville différente → Transit
@@ -96,7 +99,8 @@ function deriveJourneys(stages, defaultDepartureTime) {
         date: stage.date,
         from: stages[i - 1].city,
         to: stage.city,
-        departureTime: stage.departureTime || depTime
+        departureTime: stage.departureTime || depTime,
+        arrivalTime: stage.arrivalTime || arrTime
       });
     }
   });
@@ -225,10 +229,10 @@ function getOnecallCache(lat, lon) {
   }
 }
 
-function setOnecallCache(lat, lon, daily) {
+function setOnecallCache(lat, lon, data) {
   try {
     const key = onecallCacheKey(lat, lon);
-    localStorage.setItem(key, JSON.stringify({ daily, fetchedAt: Date.now() }));
+    localStorage.setItem(key, JSON.stringify({ data, fetchedAt: Date.now() }));
   } catch (e) {}
 }
 
@@ -254,7 +258,7 @@ const _resolvedCities = new Map();
 async function fetchOnecall(lat, lon, apiKey) {
   const url = `https://api.openweathermap.org/data/3.0/onecall` +
     `?lat=${lat}&lon=${lon}` +
-    `&exclude=current,minutely,hourly,alerts` +
+    `&exclude=current,minutely,alerts` +
     `&units=metric&lang=fr&appid=${apiKey}`;
   const resp = await fetch(url);
   if (!resp.ok) {
@@ -262,7 +266,7 @@ async function fetchOnecall(lat, lon, apiKey) {
     throw new Error(`OWM onecall HTTP ${resp.status}: ${body}`);
   }
   const json = await resp.json();
-  return json.daily || [];
+  return { daily: json.daily || [], hourly: json.hourly || [] };
 }
 
 /**
@@ -298,20 +302,74 @@ async function fetchDaySummary(lat, lon, date, apiKey) {
  *   uvi, icon, description, fetchedAt
  * }
  */
-function normalizeWeatherData(raw, source) {
+function normalizeWeatherData(raw, source, options = {}) {
+  const { date, hourly = [], departureTime = '09:00', arrivalTime = '18:00' } = options;
+
   if (source === 'onecall') {
+    // Par défaut on prend les valeurs de la journée entière
+    let tempMin = Math.round(raw.temp.min);
+    let tempMax = Math.round(raw.temp.max);
+    let rain = raw.rain != null ? Math.round(raw.rain * 10) / 10 : 0;
+    let rainPop = raw.pop != null ? raw.pop : 0;
+    let windSpeed = Math.round((raw.wind_speed || 0) * 3.6);
+    let windDeg = raw.wind_deg || 0;
+    let uvi = raw.uvi != null ? Math.round(raw.uvi) : null;
+    let description = raw.weather && raw.weather[0] ? raw.weather[0].description : '';
+    let icon = raw.weather && raw.weather[0] ? raw.weather[0].icon : '01d';
+
+    // Si on a des données horaires pour ce jour précis, on affine avec la fenêtre de déplacement
+    if (hourly && hourly.length > 0 && date) {
+      const depDate = new Date(`${date}T${departureTime}:00`);
+      const arrDate = new Date(`${date}T${arrivalTime}:00`);
+      const depTs = Math.floor(depDate.getTime() / 1000);
+      const arrTs = Math.floor(arrDate.getTime() / 1000);
+
+      // On filtre les heures qui sont dans ou autour de la fenêtre
+      const windowHourly = hourly.filter(h => h.dt >= depTs && h.dt <= arrTs);
+      
+      if (windowHourly.length > 0) {
+        // Rafraîchissement des valeurs max/min sur la fenêtre
+        tempMin = Math.round(Math.min(...windowHourly.map(h => h.temp)));
+        tempMax = Math.round(Math.max(...windowHourly.map(h => h.temp)));
+        
+        // Cumul de pluie sur la fenêtre
+        rain = windowHourly.reduce((acc, h) => acc + (h.rain ? (h.rain['1h'] || 0) : 0), 0);
+        rain = Math.round(rain * 10) / 10;
+        
+        // Vent maximum sur la fenêtre
+        const maxWindHour = windowHourly.reduce((maxH, h) => (h.wind_speed > (maxH.wind_speed || 0)) ? h : maxH, windowHourly[0]);
+        windSpeed = Math.round((maxWindHour.wind_speed || 0) * 3.6);
+        windDeg = maxWindHour.wind_deg || 0;
+        
+        // UV maximum sur la fenêtre
+        const maxUv = Math.max(...windowHourly.map(h => h.uvi || 0));
+        uvi = maxUv != null ? Math.round(maxUv) : uvi;
+
+        // La probabilité de pluie max sur la fenêtre
+        const maxPop = Math.max(...windowHourly.map(h => h.pop || 0));
+        rainPop = maxPop;
+
+        // On peut même prendre l'icône/description du moment où il pleut/vent le plus, ou le midi
+        const midH = windowHourly[Math.floor(windowHourly.length / 2)];
+        if (midH && midH.weather && midH.weather[0]) {
+          description = midH.weather[0].description;
+          icon = midH.weather[0].icon;
+        }
+      }
+    }
+
     return {
       tempMorn:    Math.round(raw.temp.morn),
       tempDay:     Math.round(raw.temp.day),
-      tempMin:     Math.round(raw.temp.min),
-      tempMax:     Math.round(raw.temp.max),
-      rain:        raw.rain != null ? Math.round(raw.rain * 10) / 10 : 0,
-      rainPop:     raw.pop != null ? raw.pop : 0,
-      windSpeed:   Math.round((raw.wind_speed || 0) * 3.6), // m/s → km/h
-      windDeg:     raw.wind_deg || 0,
-      uvi:         raw.uvi != null ? Math.round(raw.uvi) : null,
-      icon:        raw.weather && raw.weather[0] ? raw.weather[0].icon : '01d',
-      description: raw.weather && raw.weather[0] ? raw.weather[0].description : '',
+      tempMin,
+      tempMax,
+      rain,
+      rainPop,
+      windSpeed,
+      windDeg,
+      uvi,
+      icon,
+      description,
       fetchedAt:   null  // sera défini par le cache
     };
   } else {
@@ -375,14 +433,14 @@ async function geocodeCity(cityName, apiKey) {
  * @param {string} apiKey
  * @returns {Promise<NormalizedWeather>}
  */
-async function getWeatherForCity(cityName, date, apiKey) {
+async function getWeatherForCity(cityName, date, apiKey, departureTime = '09:00', arrivalTime = '18:00') {
   // Clé pour le cache de fetches en cours (dédup concurrent)
-  const pendingKey = `${cityName}||${date}`;
+  const pendingKey = `${cityName}||${date}||${departureTime}||${arrivalTime}`;
   if (_pendingFetches.has(pendingKey)) {
     return _pendingFetches.get(pendingKey);
   }
 
-  const promise = _doGetWeatherForCity(cityName, date, apiKey);
+  const promise = _doGetWeatherForCity(cityName, date, apiKey, departureTime, arrivalTime);
   _pendingFetches.set(pendingKey, promise);
   try {
     const result = await promise;
@@ -392,7 +450,7 @@ async function getWeatherForCity(cityName, date, apiKey) {
   }
 }
 
-async function _doGetWeatherForCity(cityName, date, apiKey) {
+async function _doGetWeatherForCity(cityName, date, apiKey, departureTime, arrivalTime) {
   // 1. Géocodage (avec cache)
   let coords = getCachedGeocode(cityName);
   if (!coords) {
@@ -411,7 +469,8 @@ async function _doGetWeatherForCity(cityName, date, apiKey) {
   const daysAhead = Math.round((targetDate - today) / 86400000);
 
   // 3. Vérifier le cache météo par date
-  const cached = getWeatherCache(lat, lon, date);
+  const cacheDateStr = `${date}_${departureTime}_${arrivalTime}`;
+  const cached = getWeatherCache(lat, lon, cacheDateStr);
   if (cached && isCacheValid(cached)) {
     // Données fraîches en cache
     const normalized = cached.data;
@@ -428,12 +487,16 @@ async function _doGetWeatherForCity(cityName, date, apiKey) {
     // Le cache onecall couvre toute la fenêtre de 8j pour cette ville
     let onecallEntry = getOnecallCache(lat, lon);
     let daily;
+    let hourly = [];
     if (onecallEntry && isCacheValid(onecallEntry)) {
-      daily = onecallEntry.daily;
+      daily = onecallEntry.data.daily || [];
+      hourly = onecallEntry.data.hourly || [];
       fetchedAt = onecallEntry.fetchedAt; // heure du vrai appel OWM
     } else {
-      daily = await fetchOnecall(lat, lon, apiKey);
-      setOnecallCache(lat, lon, daily);
+      const onecallData = await fetchOnecall(lat, lon, apiKey);
+      daily = onecallData.daily || [];
+      hourly = onecallData.hourly || [];
+      setOnecallCache(lat, lon, { daily, hourly });
       // fetchedAt = Date.now() (déjà initialisé)
     }
     // Trouver l'entrée daily correspondant à la date cible
@@ -451,17 +514,21 @@ async function _doGetWeatherForCity(cityName, date, apiKey) {
     if (!dayEntry) {
       throw new Error(`Pas de données onecall pour le ${date} à ${cityName}`);
     }
-    normalized = normalizeWeatherData(dayEntry, 'onecall');
+    normalized = normalizeWeatherData(dayEntry, 'onecall', {
+      date, hourly, departureTime, arrivalTime
+    });
 
   } else {
     // === Endpoint day_summary (>8j) ===
     const rawDaySummary = await fetchDaySummary(lat, lon, date, apiKey);
-    normalized = normalizeWeatherData(rawDaySummary, 'day_summary');
+    normalized = normalizeWeatherData(rawDaySummary, 'day_summary', { date, departureTime, arrivalTime });
     // fetchedAt = Date.now() (déjà initialisé)
   }
   normalized.fetchedAt = fetchedAt;
   normalized.resolvedName = resolvedName || cityName;
-  setWeatherCache(lat, lon, date, normalized);
+  
+  // Inclure les heures de départ et arrivée dans la clé de cache
+  setWeatherCache(lat, lon, cacheDateStr, normalized);
 
   return normalized;
 }
@@ -824,19 +891,19 @@ function renderTableLegend() {
       données de la <strong>ville d'arrivée</strong> — représente les conditions à destination.</dd>
 
     <dt>Min / Max</dt>
-    <dd>Températures extrêmes sur <strong>l'intégralité des 24 h</strong> (<code>temp.min</code> / <code>temp.max</code> OWM).
+    <dd>Températures extrêmes sur la <strong>fenêtre de déplacement</strong> (ex: 9h–18h) si l'étape a lieu dans les 48h, sinon sur <strong>l'intégralité des 24 h</strong>.
       Pour les jours de <span class="leg-type leg-type--transit">transit</span> :
-      minimum et maximum <strong>globaux entre les deux villes</strong> (le plus froid des deux minimums, le plus chaud des deux maximums).</dd>
+      minimum et maximum <strong>globaux entre les deux villes</strong>.</dd>
 
     <dt>Pluie</dt>
-    <dd>Cumul de précipitations sur 24 h (<strong>mm</strong>) et probabilité de pluie (<strong>%</strong>).
+    <dd>Cumul de précipitations et probabilité de pluie (<strong>%</strong>) pendant le <strong>trajet</strong> (48h) ou sur 24h.
       Pour les jours de <span class="leg-type leg-type--transit">transit</span> :
       valeurs de la <strong>ville d'arrivée</strong>.
       "Pas de pluie" = 0 mm <em>et</em> probabilité &lt; 5 %.
       La probabilité n'est pas disponible pour les étapes à plus de 8 jours.</dd>
 
     <dt>Vent</dt>
-    <dd>Vitesse <strong>maximale</strong> du vent sur 24 h (km/h) + direction d'où <em>vient</em> le vent (la flèche pointe vers l'origine du vent).
+    <dd>Vitesse <strong>maximale</strong> du vent pendant la <strong>fenêtre de déplacement</strong> (si &le; 48h) ou sur 24h (si &gt; 48h) + direction.
       Pour les jours de <span class="leg-type leg-type--transit">transit</span> :
       vitesse = maximum entre les deux villes ; direction = ville d'arrivée.
       <span class="leg-wind-scale">
@@ -864,7 +931,9 @@ function renderTableLegend() {
     </dd>
 
   </dl>
-  <p class="table-legend-note">Pour les étapes à plus de 8 jours, OWM utilise l'endpoint <code>day_summary</code> : pas d'UV, pas de probabilité de pluie, pas d'icône météo. Les données sont mises en cache localement pendant 1 h.</p>
+  <footer>
+    <small>Les valeurs horaires sont calculées sur la durée du trajet (ex: 9h–18h) pour les 48 premières heures. Au-delà, les données englobent toute la journée/nuit. Pour les étapes à plus de 8 jours, OWM utilise l'endpoint <code>day_summary</code> : pas d'UV, pas de probabilité, ni d'icône. Cache d'1 heure.</small>
+  </footer>
 </article>`;
 }
 
@@ -892,15 +961,17 @@ async function retryJourney(index) {
  * Retourne { html, fetchedAt } — fetchedAt est le timestamp réel des données météo.
  */
 async function fetchAndRenderJourney(journey, index, apiKey) {
+  const { departureTime, arrivalTime } = journey;
+
   if (journey.type === 'transit') {
     const [morningData, afternoonData] = await Promise.all([
-      getWeatherForCity(journey.from, journey.date, apiKey),
-      getWeatherForCity(journey.to,   journey.date, apiKey)
+      getWeatherForCity(journey.from, journey.date, apiKey, departureTime, arrivalTime),
+      getWeatherForCity(journey.to,   journey.date, apiKey, departureTime, arrivalTime)
     ]);
     const fetchedAt = Math.max(morningData.fetchedAt || 0, afternoonData.fetchedAt || 0) || Date.now();
     return { html: renderRow(journey, index, morningData, afternoonData), fetchedAt };
   } else {
-    const weatherData = await getWeatherForCity(journey.city, journey.date, apiKey);
+    const weatherData = await getWeatherForCity(journey.city, journey.date, apiKey, departureTime, arrivalTime);
     return { html: renderRow(journey, index, weatherData, weatherData), fetchedAt: weatherData.fetchedAt || Date.now() };
   }
 }
@@ -914,7 +985,7 @@ async function init() {
 
   _currentTrip = trip;
   _resolvedCities.clear();
-  const journeys = deriveJourneys(trip.stages, trip.defaultDepartureTime);
+  const journeys = deriveJourneys(trip.stages, trip.defaultDepartureTime, trip.defaultArrivalTime);
   _currentJourneys = journeys;
 
   renderHeader(trip);
