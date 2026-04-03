@@ -133,12 +133,17 @@ function getCachedGeocode(cityName) {
 /**
  * 4.2 Stocke les coordonnées d'une ville dans le cache localStorage (durée illimitée).
  * @param {string} cityName
- * @param {{ lat: number, lon: number }} coords
+ * @param {{ lat: number, lon: number, resolvedName?: string }} coords
  */
 function setCachedGeocode(cityName, coords) {
   try {
     const key = 'geocode_' + normalizeCityKey(cityName);
-    localStorage.setItem(key, JSON.stringify(coords));
+    // Stocker lat, lon ET resolvedName pour le réutiliser sans refetch
+    localStorage.setItem(key, JSON.stringify({
+      lat: coords.lat,
+      lon: coords.lon,
+      resolvedName: coords.resolvedName || null
+    }));
   } catch (e) {
     // localStorage plein ou indisponible — on ignore
   }
@@ -344,7 +349,16 @@ async function geocodeCity(cityName, apiKey) {
   if (!json || json.length === 0) {
     throw new Error(`Ville introuvable : ${cityName}`);
   }
-  return { lat: json[0].lat, lon: json[0].lon };
+  const result = json[0];
+  // Construire un nom affiché complet pour vérification : "Lyon, Auvergne-Rhône-Alpes, FR"
+  const parts = [result.name];
+  if (result.state) parts.push(result.state);
+  if (result.country) parts.push(result.country);
+  return {
+    lat: result.lat,
+    lon: result.lon,
+    resolvedName: parts.join(', ')
+  };
 }
 
 /**
@@ -381,7 +395,7 @@ async function _doGetWeatherForCity(cityName, date, apiKey) {
     coords = await geocodeCity(cityName, apiKey);
     setCachedGeocode(cityName, coords);
   }
-  const { lat, lon } = coords;
+  const { lat, lon, resolvedName } = coords;
 
   // 2. Calculer l'horizon en jours
   const today = new Date();
@@ -395,6 +409,7 @@ async function _doGetWeatherForCity(cityName, date, apiKey) {
     // Données fraîches en cache
     const normalized = cached.data;
     normalized.fetchedAt = cached.fetchedAt;
+    normalized.resolvedName = resolvedName || cityName;
     return normalized;
   }
 
@@ -434,42 +449,35 @@ async function _doGetWeatherForCity(cityName, date, apiKey) {
     normalized = normalizeWeatherData(rawDaySummary, 'day_summary');
   }
 
-  // 4. Mettre en cache et stocker fetchedAt
+  // 4. Mettre en cache et stocker fetchedAt + resolvedName
   const fetchedAt = Date.now();
   normalized.fetchedAt = fetchedAt;
+  normalized.resolvedName = resolvedName || cityName;
   setWeatherCache(lat, lon, date, normalized);
 
   return normalized;
 }
 
 // ----------------------------------------------------------------
-// Section 6 — Rendu des cartes
+// Section 6 — Rendu du tableau
 // ----------------------------------------------------------------
 
 /**
- * 6.6 Retourne un SVG de flèche orientée selon wind_deg.
- * La flèche pointe dans la direction d'où vient le vent (vent du nord = flèche vers le bas).
- * @param {number} deg
- * @returns {string} HTML string
+ * 6.6 SVG de flèche orientée selon wind_deg.
+ * Pointe dans la direction d'où vient le vent (vent du nord → flèche vers le bas).
  */
 function renderWindArrow(deg) {
-  // deg = 0 → vent du Nord (flèche vers le bas) → rotation = 180°
-  // deg = 90 → vent de l'Est (flèche vers la gauche) → rotation = 270°
-  // rotate(deg + 180) pour pointer "depuis" la direction
   const rotation = (deg + 180) % 360;
-  return `<span class="wind-arrow" title="Direction du vent : ${deg}°">
+  return `<span class="wind-arrow" title="${deg}°">
     <svg viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg"
-         style="transform: rotate(${rotation}deg); transition: transform 0.3s">
+         style="transform:rotate(${rotation}deg)">
       <path d="M8 2L4 10h2.5v4h3V10H12L8 2z" fill="currentColor"/>
     </svg>
   </span>`;
 }
 
 /**
- * 6.7 Retourne un badge coloré selon l'échelle OMS pour l'UV.
- * 6.8 Retourne "UV N/A" si uvi est null.
- * @param {number|null} uvi
- * @returns {string} HTML string
+ * 6.7 / 6.8 Badge UV coloré selon l'échelle OMS. "UV N/A" si uvi null.
  */
 function renderUVBadge(uvi) {
   if (uvi === null || uvi === undefined) {
@@ -481,372 +489,337 @@ function renderUVBadge(uvi) {
   else if (uvi <= 7)  { cls = 'high';      label = 'Élevé'; }
   else if (uvi <= 10) { cls = 'very-high'; label = 'Très élevé'; }
   else                { cls = 'extreme';   label = 'Extrême'; }
-
-  return `<span class="uv-badge uv-badge--${cls}" title="UV Index : ${uvi}">
-    UV ${uvi} · ${label}
-  </span>`;
+  return `<span class="uv-badge uv-badge--${cls}" title="UV ${uvi}">UV ${uvi} · ${label}</span>`;
 }
 
 /**
- * 6.5 Retourne le HTML d'un bloc météo réutilisable.
+ * Retourne le HTML d'une cellule météo (icône + température + ville optionnelle).
  * @param {NormalizedWeather|null} data
- * @param {string} label     — ex : "Matin", "Après-midi"
- * @param {string} city
- * @param {boolean} showMinMax
- * @returns {string} HTML string
+ * @param {'morn'|'day'} slot   — quelle température afficher
+ * @param {string|null} cityLabel — affiché en sous-titre pour les jours transit
  */
-function renderWeatherBlock(data, label, city, showMinMax) {
+function renderWeatherCell(data, slot, cityLabel) {
   if (!data) {
-    return `<div class="weather-block">
-      <div class="weather-block-label">${escHtml(label)} · ${escHtml(city)}</div>
-      <div class="error-message">Données indisponibles</div>
-    </div>`;
+    return `<td class="cell-weather"><span style="color:#ccc">—</span></td>`;
   }
-
+  const temp = slot === 'morn' ? data.tempMorn : data.tempDay;
   const iconHtml = data.icon
-    ? `<img class="weather-icon"
+    ? `<img class="cell-weather-icon"
          src="https://openweathermap.org/img/wn/${escHtml(data.icon)}@2x.png"
-         alt="${escHtml(data.description)}"
-         loading="lazy">`
-    : `<div class="weather-icon" style="width:48px;height:48px;opacity:0.2;background:#ccc;border-radius:50%"></div>`;
-
-  // Température principale
-  const mainTemp = label.toLowerCase().startsWith('matin') || label === ''
-    ? data.tempMorn
-    : data.tempDay;
-  const displayTemp = mainTemp != null ? mainTemp : data.tempDay;
-
-  // Min/max
-  const minMaxHtml = showMinMax && data.tempMin != null && data.tempMax != null
-    ? `<div class="weather-temp-minmax">${data.tempMin}° / ${data.tempMax}°</div>`
-    : '';
-
-  // Pluie — 6.9
-  let rainHtml;
-  if (data.rain === 0 && (data.rainPop === null || data.rainPop < 0.05)) {
-    rainHtml = `<span class="detail-value no-rain">Pas de pluie</span>`;
-  } else {
-    const popStr = data.rainPop != null ? ` · ${Math.round(data.rainPop * 100)}%` : '';
-    rainHtml = `<span class="detail-value">${data.rain} mm${popStr}</span>`;
-  }
-
-  // Vent
-  const windStr = `${data.windSpeed} km/h`;
-
-  return `<div class="weather-block">
-    <div class="weather-block-label">${escHtml(label)} · ${escHtml(city)}</div>
-    <div class="weather-block-main">
+         alt="${escHtml(data.description)}" loading="lazy">`
+    : `<div class="cell-weather-icon-placeholder"></div>`;
+  return `<td>
+    <div class="cell-weather">
       ${iconHtml}
-      <div>
-        <div class="weather-temp">${displayTemp != null ? displayTemp + '°' : '—'}</div>
-        ${minMaxHtml}
+      <div class="cell-weather-info">
+        ${cityLabel ? `<div class="cell-weather-city">${escHtml(cityLabel)}</div>` : ''}
+        <div class="cell-weather-temp">${temp != null ? temp + '°' : '—'}</div>
+        ${data.description ? `<div class="cell-weather-desc">${escHtml(capitalizeFirst(data.description))}</div>` : ''}
       </div>
     </div>
-    ${data.description ? `<div class="weather-description">${escHtml(capitalizeFirst(data.description))}</div>` : ''}
-    <div class="weather-details">
-      <div class="weather-detail-row">
-        <span class="detail-label">Pluie</span>
-        ${rainHtml}
-      </div>
-      <div class="weather-detail-row">
-        <span class="detail-label">Vent</span>
-        <span class="detail-value">${renderWindArrow(data.windDeg)} ${windStr}</span>
-      </div>
-      <div class="weather-detail-row">
-        <span class="detail-label">UV</span>
-        ${renderUVBadge(data.uvi)}
-      </div>
-    </div>
-  </div>`;
+  </td>`;
 }
 
 /**
- * 6.1 Rend l'en-tête de page (nom du voyage, période, bouton Actualiser).
- * @param {object} trip
+ * 6.1 Rend l'en-tête de page.
+ * Inclut #header-updated pour afficher l'heure de mise à jour globale.
  */
 function renderHeader(trip) {
   const header = document.getElementById('page-header');
   if (!header) return;
-
-  // Calculer la période
   const stages = trip.stages;
   const firstDate = formatDateFr(stages[0].date, { dateStyle: 'long' });
-  const lastDate = formatDateFr(stages[stages.length - 1].date, { dateStyle: 'long' });
-
+  const lastDate  = formatDateFr(stages[stages.length - 1].date, { dateStyle: 'long' });
   header.innerHTML = `
     <div class="header-inner">
-      <div>
-        <h1 class="header-title">${escHtml(trip.name || 'Journal de voyage')}</h1>
+      <div class="header-left">
+        <h1>${escHtml(trip.name || 'Journal de voyage')}</h1>
         <p class="header-period">${firstDate} – ${lastDate}</p>
       </div>
-      <button class="btn-refresh" id="btn-refresh" type="button" title="Vider le cache météo et recharger">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M23 4v6h-6M1 20v-6h6"/>
-          <path d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15"/>
-        </svg>
-        Actualiser
-      </button>
-    </div>`;
-
-  // 7.3 Bouton Actualiser
-  const btn = document.getElementById('btn-refresh');
-  if (btn) {
-    btn.addEventListener('click', () => {
-      clearWeatherCache();
-      init();
-    });
-  }
-}
-
-/**
- * 6.2 Insère une carte en état de chargement (squelette).
- * @param {Journey} journey
- * @param {number} index
- * @returns {string} HTML string
- */
-function renderCardSkeleton(journey, index) {
-  const typeLabel = journeyTypeLabel(journey.type);
-  const typeClass = journey.type === 'sur-place' ? 'sur-place' : journey.type;
-  const locationStr = journey.type === 'transit'
-    ? `${journey.from} → ${journey.to}`
-    : journey.city;
-
-  return `<article class="card card--${typeClass} card--skeleton" id="card-journey-${index}" data-index="${index}">
-    <div class="card-header">
-      <div class="skeleton-line skeleton-title"></div>
-      <div class="skeleton-line skeleton-subtitle"></div>
-      <div class="skeleton-line skeleton-badge"></div>
-    </div>
-    <div class="card-body">
-      <div style="display:flex;align-items:center;gap:8px">
-        <div class="skeleton-line skeleton-icon"></div>
-        <div class="skeleton-line skeleton-temp"></div>
+      <div class="header-right">
+        <span id="header-updated"></span>
+        <button class="btn-refresh" id="btn-refresh" type="button"
+                title="Vider le cache météo et recharger">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M23 4v6h-6M1 20v-6h6"/>
+            <path d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15"/>
+          </svg>
+          Actualiser
+        </button>
       </div>
-      <div class="skeleton-line skeleton-detail skeleton-detail-medium"></div>
-      <div class="skeleton-line skeleton-detail skeleton-detail-short"></div>
-      <div class="skeleton-line skeleton-detail skeleton-detail-medium"></div>
-    </div>
-  </article>`;
+    </div>`;
+  document.getElementById('btn-refresh').addEventListener('click', () => {
+    clearWeatherCache();
+    init();
+  });
 }
 
 /**
- * 6.3 Rend une carte sur-place ou départ (un seul bloc météo).
- * @param {Journey} journey
- * @param {NormalizedWeather} weatherData
- * @param {number} index
- * @returns {string} HTML string
+ * En-tête du tableau (thead).
  */
-function renderCardOnPlace(journey, weatherData, index) {
+function renderTableHeader() {
+  return `<thead>
+    <tr>
+      <th>Date</th>
+      <th>Étape</th>
+      <th>Type</th>
+      <th>Matin</th>
+      <th>Après-midi</th>
+      <th>Min / Max</th>
+      <th>Pluie</th>
+      <th>Vent</th>
+      <th>UV</th>
+    </tr>
+  </thead>`;
+}
+
+/**
+ * 6.2 Ligne squelette pendant le chargement.
+ */
+function renderRowSkeleton(journey, index) {
+  const typeClass = journey.type === 'sur-place' ? 'sur-place' : journey.type;
+  const sk = (w, h) =>
+    `<span class="skeleton-cell" style="width:${w};height:${h};border-radius:4px"></span>`;
+  return `<tr class="row--${typeClass}" id="card-journey-${index}">
+    <td>${sk('70px','12px')}</td>
+    <td>${sk('100px','12px')}</td>
+    <td>${sk('50px','18px')}</td>
+    <td><div class="cell-weather"><div class="cell-weather-icon-placeholder" style="opacity:.3"></div>${sk('30px','18px')}</div></td>
+    <td><div class="cell-weather"><div class="cell-weather-icon-placeholder" style="opacity:.3"></div>${sk('30px','18px')}</div></td>
+    <td>${sk('55px','12px')}</td>
+    <td>${sk('70px','12px')}</td>
+    <td>${sk('55px','12px')}</td>
+    <td>${sk('70px','18px')}</td>
+  </tr>`;
+}
+
+/**
+ * 6.3 / 6.4 Ligne du tableau pour une journée (sur-place, départ ou transit).
+ * @param {Journey} journey
+ * @param {number} index
+ * @param {NormalizedWeather} morningData   — données ville de départ (ou city pour sur-place)
+ * @param {NormalizedWeather} afternoonData — données ville d'arrivée (ou city pour sur-place)
+ */
+function renderRow(journey, index, morningData, afternoonData) {
   const typeClass = journey.type === 'sur-place' ? 'sur-place' : journey.type;
   const typeLabel = journeyTypeLabel(journey.type);
-  const dateStr = formatDateFr(journey.date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-  const updatedStr = weatherData ? formatTime(weatherData.fetchedAt) : null;
 
-  return `<article class="card card--${typeClass}" id="card-journey-${index}" data-index="${index}">
-    <div class="card-header">
-      <div class="card-date">${escHtml(capitalizeFirst(dateStr))}</div>
-      <div class="card-location">${escHtml(journey.city)}</div>
-      <span class="card-badge card-badge--${typeClass}">${typeLabel}</span>
-    </div>
-    <div class="card-body">
-      ${renderWeatherBlock(weatherData, 'Journée', journey.city, true)}
-    </div>
-    ${updatedStr ? `<div class="card-footer">Mis à jour à ${updatedStr}</div>` : ''}
-  </article>`;
-}
+  // Date
+  const dayStr  = formatDateFr(journey.date, { weekday: 'short' });
+  const dateStr = formatDateFr(journey.date, { day: 'numeric', month: 'short' });
 
-/**
- * 6.4 Rend une carte transit (deux blocs météo).
- * @param {Journey} journey
- * @param {NormalizedWeather} morningData   — météo ville de départ
- * @param {NormalizedWeather} afternoonData — météo ville d'arrivée
- * @param {number} index
- * @returns {string} HTML string
- */
-function renderCardTransit(journey, morningData, afternoonData, index) {
-  const dateStr = formatDateFr(journey.date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-  const updatedStr = morningData ? formatTime(morningData.fetchedAt) : null;
+  // Étape
+  const locationHtml = journey.type === 'transit'
+    ? `${escHtml(journey.from)} <span class="cell-stage-arrow">→</span> ${escHtml(journey.to)}`
+    : escHtml(journey.city);
 
-  // Min/max : on prend le min des min et le max des max (pour couvrir toute la journée)
-  let minMax = '';
-  if (morningData && afternoonData && morningData.tempMin != null && afternoonData.tempMax != null) {
-    const globalMin = Math.min(morningData.tempMin, afternoonData.tempMin ?? morningData.tempMin);
-    const globalMax = Math.max(morningData.tempMax ?? afternoonData.tempMax, afternoonData.tempMax);
-    minMax = `<div style="text-align:center;font-size:0.8rem;color:#666;margin-top:4px">
-      <span style="font-weight:500">${globalMin}° / ${globalMax}°</span> sur la journée
-    </div>`;
+  // Nom(s) résolu(s) par OWM
+  let resolvedHtml = '';
+  if (journey.type === 'transit') {
+    const rf = morningData && morningData.resolvedName   ? morningData.resolvedName   : null;
+    const rt = afternoonData && afternoonData.resolvedName ? afternoonData.resolvedName : null;
+    if (rf || rt) {
+      const parts = [rf || journey.from, rt || journey.to];
+      resolvedHtml = `<div class="cell-stage-resolved" title="Villes résolues par OWM">${escHtml(parts.join(' → '))}</div>`;
+    }
+  } else if (morningData && morningData.resolvedName) {
+    resolvedHtml = `<div class="cell-stage-resolved" title="Ville résolue par OWM">${escHtml(morningData.resolvedName)}</div>`;
   }
 
-  return `<article class="card card--transit" id="card-journey-${index}" data-index="${index}">
-    <div class="card-header">
-      <div class="card-date">${escHtml(capitalizeFirst(dateStr))}</div>
-      <div class="card-location">
-        ${escHtml(journey.from)}
-        <span class="card-location-arrow">→</span>
-        ${escHtml(journey.to)}
+  // Labels de ville dans les colonnes matin/après-midi (transit seulement)
+  const morningCityLabel    = journey.type === 'transit' ? journey.from : null;
+  const afternoonCityLabel  = journey.type === 'transit' ? journey.to   : null;
+
+  // Min / Max globaux
+  let minMaxHtml = '—';
+  const d1 = morningData, d2 = afternoonData;
+  if (d1 && d1.tempMin != null && d1.tempMax != null) {
+    const gMin = d2 ? Math.min(d1.tempMin, d2.tempMin ?? d1.tempMin) : d1.tempMin;
+    const gMax = d2 ? Math.max(d1.tempMax, d2.tempMax ?? d1.tempMax) : d1.tempMax;
+    minMaxHtml = `<span class="cell-minmax-min">${gMin}°</span> / <span class="cell-minmax-max">${gMax}°</span>`;
+  }
+
+  // Pluie — 6.9 (données de la destination pour transit, sinon données city)
+  const rainData = afternoonData || morningData;
+  let rainHtml = '—';
+  if (rainData) {
+    if (rainData.rain === 0 && (rainData.rainPop === null || rainData.rainPop < 0.05)) {
+      rainHtml = `<span class="cell-rain-none">Pas de pluie</span>`;
+    } else {
+      const popStr = rainData.rainPop != null ? ` · ${Math.round(rainData.rainPop * 100)}%` : '';
+      rainHtml = `${rainData.rain} mm${popStr}`;
+    }
+  }
+
+  // Vent — max sur les deux datasets si transit
+  let windHtml = '—';
+  if (morningData || afternoonData) {
+    const speeds = [morningData?.windSpeed, afternoonData?.windSpeed].filter(v => v != null);
+    const maxSpeed = speeds.length ? Math.max(...speeds) : 0;
+    const windDeg = (afternoonData || morningData).windDeg || 0;
+    windHtml = `<div class="cell-wind">${renderWindArrow(windDeg)} ${maxSpeed} km/h</div>`;
+  }
+
+  // UV — valeur de la destination (plus représentative du milieu de journée)
+  const uvHtml = renderUVBadge((afternoonData || morningData)?.uvi ?? null);
+
+  return `<tr class="row--${typeClass}" id="card-journey-${index}">
+    <td class="cell-date">
+      <div class="cell-date-day">${escHtml(capitalizeFirst(dayStr))}</div>
+      <div class="cell-date-full">${escHtml(dateStr)}</div>
+    </td>
+    <td class="cell-stage">
+      <div class="cell-stage-location">${locationHtml}</div>
+      ${resolvedHtml}
+    </td>
+    <td>
+      <span class="badge badge--${typeClass}">${typeLabel}</span>
+      ${journey.type === 'transit' ? `<div style="font-size:0.7rem;color:#999;margin-top:3px">Dép. ${escHtml(journey.departureTime)}</div>` : ''}
+    </td>
+    ${renderWeatherCell(morningData, 'morn', morningCityLabel)}
+    ${renderWeatherCell(afternoonData, 'day', afternoonCityLabel)}
+    <td class="cell-minmax">${minMaxHtml}</td>
+    <td class="cell-rain">${rainHtml}</td>
+    <td>${windHtml}</td>
+    <td>${uvHtml}</td>
+  </tr>`;
+}
+
+/**
+ * 7.5 Ligne d'erreur avec bouton Réessayer.
+ */
+function renderRowError(index, journey, error) {
+  const typeClass = journey.type === 'sur-place' ? 'sur-place' : journey.type;
+  const location  = journey.type === 'transit' ? `${journey.from} → ${journey.to}` : journey.city;
+  const dayStr    = formatDateFr(journey.date, { weekday: 'short' });
+  const dateStr   = formatDateFr(journey.date, { day: 'numeric', month: 'short' });
+  return `<tr class="row--${typeClass}" id="card-journey-${index}">
+    <td class="cell-date">
+      <div class="cell-date-day">${escHtml(capitalizeFirst(dayStr))}</div>
+      <div class="cell-date-full">${escHtml(dateStr)}</div>
+    </td>
+    <td colspan="8">
+      <div class="row-error-cell">
+        <span>⚠️</span>
+        <span>${escHtml(error.message || 'Erreur de chargement')}</span>
+        <button class="btn-retry" data-index="${index}" type="button">Réessayer</button>
       </div>
-      <div style="display:flex;align-items:center;gap:6px;margin-top:4px">
-        <span class="card-badge card-badge--transit">Transit</span>
-        <span style="font-size:0.78rem;color:#888">Départ ${escHtml(journey.departureTime)}</span>
-      </div>
-    </div>
-    <div class="card-body">
-      <div class="card-split">
-        ${renderWeatherBlock(morningData, 'Matin', journey.from, false)}
-        <div class="card-split-separator">→</div>
-        ${renderWeatherBlock(afternoonData, 'Après-midi', journey.to, false)}
-      </div>
-      ${minMax}
-    </div>
-    ${updatedStr ? `<div class="card-footer">Mis à jour à ${updatedStr}</div>` : ''}
-  </article>`;
+    </td>
+  </tr>`;
+}
+
+/**
+ * Remplace la ligne DOM d'une journée.
+ */
+function replaceRowElement(index, html) {
+  const existing = document.getElementById(`card-journey-${index}`);
+  if (!existing) return;
+  const temp = document.createElement('tbody');
+  temp.innerHTML = html;
+  const newRow = temp.firstElementChild;
+  existing.replaceWith(newRow);
+  // Brancher le bouton Réessayer si présent
+  const retryBtn = newRow.querySelector('.btn-retry');
+  if (retryBtn) {
+    retryBtn.addEventListener('click', () => retryJourney(parseInt(retryBtn.dataset.index, 10)));
+  }
 }
 
 // ----------------------------------------------------------------
 // Section 7 — Orchestration principale
 // ----------------------------------------------------------------
 
-/**
- * 7.5 Rend une carte en erreur avec bouton Réessayer.
- * @param {number} index
- * @param {Journey} journey
- * @param {Error} error
- * @returns {string} HTML string
- */
-function renderCardError(index, journey, error) {
-  const typeClass = journey.type === 'sur-place' ? 'sur-place' : journey.type;
-  const dateStr = formatDateFr(journey.date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-  const location = journey.type === 'transit'
-    ? `${journey.from} → ${journey.to}`
-    : journey.city;
-
-  return `<article class="card card--${typeClass} card--error" id="card-journey-${index}" data-index="${index}">
-    <div class="card-header">
-      <div class="card-date">${escHtml(capitalizeFirst(dateStr))}</div>
-      <div class="card-location">${escHtml(location)}</div>
-    </div>
-    <div class="card-body">
-      <div class="error-icon">⚠️</div>
-      <div class="error-message">${escHtml(error.message || 'Erreur de chargement')}</div>
-      <button class="btn-retry" data-index="${index}" type="button">Réessayer</button>
-    </div>
-  </article>`;
-}
-
-/**
- * Remplace l'élément DOM d'une carte.
- * @param {number} index
- * @param {string} html
- */
-function replaceCardElement(index, html) {
-  const existing = document.getElementById(`card-journey-${index}`);
-  if (!existing) return;
-  const temp = document.createElement('div');
-  temp.innerHTML = html;
-  const newCard = temp.firstElementChild;
-  existing.replaceWith(newCard);
-
-  // Brancher le bouton Réessayer si présent
-  const retryBtn = newCard.querySelector('.btn-retry');
-  if (retryBtn) {
-    retryBtn.addEventListener('click', () => retryJourney(parseInt(retryBtn.dataset.index, 10)));
-  }
-}
-
-// Référence globale aux journées pour le retry
 let _currentJourneys = [];
 let _currentTrip = null;
 
-/**
- * 7.5 Réessaye le chargement d'une carte en erreur.
- * @param {number} index
- */
 async function retryJourney(index) {
   if (!_currentJourneys[index] || !_currentTrip) return;
   const journey = _currentJourneys[index];
-
-  // Remettre en squelette
-  replaceCardElement(index, renderCardSkeleton(journey, index));
-
-  // Relancer le fetch
+  replaceRowElement(index, renderRowSkeleton(journey, index));
   try {
-    const cardHtml = await fetchAndRenderJourney(journey, index, _currentTrip.apiKey);
-    replaceCardElement(index, cardHtml);
+    const { html } = await fetchAndRenderJourney(journey, index, _currentTrip.apiKey);
+    replaceRowElement(index, html);
   } catch (err) {
-    replaceCardElement(index, renderCardError(index, journey, err));
+    replaceRowElement(index, renderRowError(index, journey, err));
   }
 }
 
 /**
- * Fetch + rendu pour une journée donnée.
- * @returns {Promise<string>} HTML de la carte rendue
+ * Fetch + rendu pour une journée.
+ * Retourne { html, fetchedAt } — fetchedAt est le timestamp réel des données météo.
  */
 async function fetchAndRenderJourney(journey, index, apiKey) {
   if (journey.type === 'transit') {
-    // Fetch en parallèle pour les deux villes
     const [morningData, afternoonData] = await Promise.all([
       getWeatherForCity(journey.from, journey.date, apiKey),
-      getWeatherForCity(journey.to, journey.date, apiKey)
+      getWeatherForCity(journey.to,   journey.date, apiKey)
     ]);
-    return renderCardTransit(journey, morningData, afternoonData, index);
+    const fetchedAt = Math.max(morningData.fetchedAt || 0, afternoonData.fetchedAt || 0) || Date.now();
+    return { html: renderRow(journey, index, morningData, afternoonData), fetchedAt };
   } else {
     const weatherData = await getWeatherForCity(journey.city, journey.date, apiKey);
-    return renderCardOnPlace(journey, weatherData, index);
+    return { html: renderRow(journey, index, weatherData, weatherData), fetchedAt: weatherData.fetchedAt || Date.now() };
   }
 }
 
 /**
- * 7.1 Point d'entrée principal.
- * Valide config, dérive journées, rend squelettes, lance les fetches en parallèle.
+ * 7.1 Point d'entrée.
  */
 async function init() {
-  // Vérification config
   const trip = typeof TRIP !== 'undefined' ? TRIP : undefined;
   if (!validateConfig(trip)) return;
 
   _currentTrip = trip;
-
-  // Dériver les journées
   const journeys = deriveJourneys(trip.stages, trip.defaultDepartureTime);
   _currentJourneys = journeys;
 
-  // 6.1 Rendre l'en-tête
   renderHeader(trip);
 
-  // 6.2 Rendre les squelettes
+  // Construire la structure tableau
   const container = document.getElementById('cards-container');
-  container.innerHTML = journeys.map((j, i) => renderCardSkeleton(j, i)).join('');
+  container.innerHTML = `
+    <div class="table-wrapper">
+      <table class="journey-table">
+        ${renderTableHeader()}
+        <tbody id="journey-tbody">
+          ${journeys.map((j, i) => renderRowSkeleton(j, i)).join('')}
+        </tbody>
+      </table>
+    </div>`;
 
-  // 7.2 Lancer tous les fetches en parallèle, remplacer chaque squelette dès que les données arrivent
+  // Lancer tous les fetches en parallèle, remplacer chaque squelette au fil de l'eau
+  let lastFetchedAt = null;
   const fetchPromises = journeys.map((journey, index) =>
     fetchAndRenderJourney(journey, index, trip.apiKey)
-      .then(html => {
-        replaceCardElement(index, html);
+      .then(({ html, fetchedAt }) => {
+        replaceRowElement(index, html);
+        // Conserver le fetchedAt le plus ancien (données les plus fraîches = le plus récent)
+        if (!lastFetchedAt || fetchedAt > lastFetchedAt) lastFetchedAt = fetchedAt;
       })
       .catch(err => {
-        console.error(`Erreur carte ${index} (${journey.type}):`, err);
-        replaceCardElement(index, renderCardError(index, journey, err));
+        console.error(`Erreur ligne ${index} (${journey.type}):`, err);
+        replaceRowElement(index, renderRowError(index, journey, err));
       })
   );
 
-  // Attendre que tout soit chargé (optionnel, pour le logging)
   await Promise.allSettled(fetchPromises);
+
+  // Afficher "Mis à jour à HH:MM" une seule fois dans l'en-tête
+  if (lastFetchedAt) {
+    const el = document.getElementById('header-updated');
+    if (el) el.textContent = `Mis à jour à ${formatTime(lastFetchedAt)}`;
+  }
 }
 
 // ----------------------------------------------------------------
 // Section 7.3 — Vider le cache météo (pas le geocache)
 // ----------------------------------------------------------------
 
-/**
- * Vide les entrées de cache météo (weather_*) sans toucher au geocode.
- */
 function clearWeatherCache() {
   const toRemove = [];
   for (let i = 0; i < localStorage.length; i++) {
     const key = localStorage.key(i);
-    if (key && key.startsWith('weather_')) {
-      toRemove.push(key);
-    }
+    if (key && key.startsWith('weather_')) toRemove.push(key);
   }
   toRemove.forEach(k => localStorage.removeItem(k));
 }
@@ -855,20 +828,16 @@ function clearWeatherCache() {
 // Utilitaires
 // ----------------------------------------------------------------
 
-/** 8.2 Formate une date en français. */
 function formatDateFr(dateStr, options) {
-  const date = new Date(dateStr + 'T12:00:00'); // midi pour éviter les décalages TZ
+  const date = new Date(dateStr + 'T12:00:00');
   return date.toLocaleDateString('fr-FR', options);
 }
 
-/** 7.4 Formate un timestamp en HH:MM. */
 function formatTime(timestamp) {
   if (!timestamp) return null;
-  const d = new Date(timestamp);
-  return d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  return new Date(timestamp).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
 }
 
-/** Retourne le label affiché pour un type de journée. */
 function journeyTypeLabel(type) {
   switch (type) {
     case 'transit':   return 'Transit';
@@ -878,7 +847,6 @@ function journeyTypeLabel(type) {
   }
 }
 
-/** Échappe les caractères HTML spéciaux. */
 function escHtml(str) {
   if (str == null) return '';
   return String(str)
@@ -888,7 +856,6 @@ function escHtml(str) {
     .replace(/"/g, '&quot;');
 }
 
-/** Met en majuscule la première lettre. */
 function capitalizeFirst(str) {
   if (!str) return '';
   return str.charAt(0).toUpperCase() + str.slice(1);
@@ -898,3 +865,4 @@ function capitalizeFirst(str) {
 // Démarrage
 // ----------------------------------------------------------------
 document.addEventListener('DOMContentLoaded', init);
+
