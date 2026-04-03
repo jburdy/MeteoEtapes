@@ -640,7 +640,7 @@ function startCountdown(firstDateStr, leaveHouseTime) {
   // Personnalise le label si une heure de départ de la maison est précisée
   const labelEl = el.querySelector('.countdown-label');
   if (labelEl && leaveHouseTime) {
-    labelEl.textContent = `Départ de la maison dans`;
+    labelEl.textContent = `Départ dans`;
   }
 
   function update() {
