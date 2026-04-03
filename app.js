@@ -421,6 +421,7 @@ async function _doGetWeatherForCity(cityName, date, apiKey) {
   }
 
   let normalized;
+  let fetchedAt = Date.now(); // sera affiné selon la source réelle
 
   if (daysAhead <= 8) {
     // === Endpoint onecall (≤8j) ===
@@ -429,9 +430,11 @@ async function _doGetWeatherForCity(cityName, date, apiKey) {
     let daily;
     if (onecallEntry && isCacheValid(onecallEntry)) {
       daily = onecallEntry.daily;
+      fetchedAt = onecallEntry.fetchedAt; // heure du vrai appel OWM
     } else {
       daily = await fetchOnecall(lat, lon, apiKey);
       setOnecallCache(lat, lon, daily);
+      // fetchedAt = Date.now() (déjà initialisé)
     }
     // Trouver l'entrée daily correspondant à la date cible
     const targetTs = targetDate.getTime() / 1000; // Unix timestamp (UTC midnight)
@@ -454,10 +457,8 @@ async function _doGetWeatherForCity(cityName, date, apiKey) {
     // === Endpoint day_summary (>8j) ===
     const rawDaySummary = await fetchDaySummary(lat, lon, date, apiKey);
     normalized = normalizeWeatherData(rawDaySummary, 'day_summary');
+    // fetchedAt = Date.now() (déjà initialisé)
   }
-
-  // 4. Mettre en cache et stocker fetchedAt + resolvedName
-  const fetchedAt = Date.now();
   normalized.fetchedAt = fetchedAt;
   normalized.resolvedName = resolvedName || cityName;
   setWeatherCache(lat, lon, date, normalized);
@@ -505,10 +506,12 @@ function renderUVBadge(uvi) {
  * @param {NormalizedWeather|null} data
  * @param {'morn'|'day'} slot   — quelle température afficher
  * @param {string|null} cityLabel — affiché en sous-titre pour les jours transit
+ * @param {string} [tdClass]  — classe CSS supplémentaire sur le <td>
  */
-function renderWeatherCell(data, slot, cityLabel) {
+function renderWeatherCell(data, slot, cityLabel, tdClass) {
+  const cls = tdClass ? ` class="${tdClass}"` : '';
   if (!data) {
-    return `<td class="cell-weather"><span style="color:#ccc">—</span></td>`;
+    return `<td${cls}><span style="color:#ccc">—</span></td>`;
   }
   const temp = slot === 'morn' ? data.tempMorn : data.tempDay;
   const iconHtml = data.icon
@@ -516,7 +519,7 @@ function renderWeatherCell(data, slot, cityLabel) {
          src="https://openweathermap.org/img/wn/${escHtml(data.icon)}@2x.png"
          alt="${escHtml(data.description)}" loading="lazy">`
     : `<div class="cell-weather-icon-placeholder"></div>`;
-  return `<td>
+  return `<td${cls}>
     <div class="cell-weather">
       ${iconHtml}
       <div class="cell-weather-info">
@@ -546,20 +549,8 @@ function renderHeader(trip) {
       </div>
       <div class="header-right">
         <span id="header-updated"></span>
-        <button class="btn-refresh" id="btn-refresh" type="button"
-                title="Vider le cache météo et recharger">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M23 4v6h-6M1 20v-6h6"/>
-            <path d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15"/>
-          </svg>
-          Actualiser
-        </button>
       </div>
     </div>`;
-  document.getElementById('btn-refresh').addEventListener('click', () => {
-    clearWeatherCache();
-    init();
-  });
 }
 
 /**
@@ -570,13 +561,12 @@ function renderTableHeader() {
     <tr>
       <th>Date</th>
       <th>Étape</th>
-      <th>Type</th>
-      <th>Matin</th>
-      <th>Après-midi</th>
+      <th class="col-matin">Matin</th>
+      <th class="col-apmidi">Après-midi</th>
       <th>Min / Max</th>
       <th>Pluie</th>
       <th>Vent</th>
-      <th>UV</th>
+      <th class="col-uv">UV</th>
     </tr>
   </thead>`;
 }
@@ -592,13 +582,12 @@ function renderRowSkeleton(journey, index) {
   return `<tr class="row--${typeClass}${pastClass}" id="card-journey-${index}">
     <td>${sk('70px','12px')}</td>
     <td>${sk('100px','12px')}</td>
-    <td>${sk('50px','18px')}</td>
-    <td><div class="cell-weather"><div class="cell-weather-icon-placeholder" style="opacity:.3"></div>${sk('30px','18px')}</div></td>
-    <td><div class="cell-weather"><div class="cell-weather-icon-placeholder" style="opacity:.3"></div>${sk('30px','18px')}</div></td>
+    <td class="col-matin"><div class="cell-weather"><div class="cell-weather-icon-placeholder" style="opacity:.3"></div>${sk('30px','18px')}</div></td>
+    <td class="col-apmidi"><div class="cell-weather"><div class="cell-weather-icon-placeholder" style="opacity:.3"></div>${sk('30px','18px')}</div></td>
     <td>${sk('55px','12px')}</td>
     <td>${sk('70px','12px')}</td>
     <td>${sk('55px','12px')}</td>
-    <td>${sk('70px','18px')}</td>
+    <td class="col-uv">${sk('40px','18px')}</td>
   </tr>`;
 }
 
@@ -622,19 +611,6 @@ function renderRow(journey, index, morningData, afternoonData) {
   const locationHtml = journey.type === 'transit'
     ? `${escHtml(journey.from)} <span class="cell-stage-arrow">→</span> ${escHtml(journey.to)}`
     : escHtml(journey.city);
-
-  // Nom(s) résolu(s) par OWM
-  let resolvedHtml = '';
-  if (journey.type === 'transit') {
-    const rf = morningData && morningData.resolvedName   ? morningData.resolvedName   : null;
-    const rt = afternoonData && afternoonData.resolvedName ? afternoonData.resolvedName : null;
-    if (rf || rt) {
-      const parts = [rf || journey.from, rt || journey.to];
-      resolvedHtml = `<div class="cell-stage-resolved" title="Villes résolues par OWM">${escHtml(parts.join(' → '))}</div>`;
-    }
-  } else if (morningData && morningData.resolvedName) {
-    resolvedHtml = `<div class="cell-stage-resolved" title="Ville résolue par OWM">${escHtml(morningData.resolvedName)}</div>`;
-  }
 
   // Labels de ville dans les colonnes matin/après-midi (transit seulement)
   const morningCityLabel    = journey.type === 'transit' ? journey.from : null;
@@ -681,18 +657,14 @@ function renderRow(journey, index, morningData, afternoonData) {
     </td>
     <td class="cell-stage">
       <div class="cell-stage-location">${locationHtml}</div>
-      ${resolvedHtml}
+      ${journey.type === 'transit' ? `<div class="cell-stage-deptime">Dép. ${escHtml(journey.departureTime)}</div>` : ''}
     </td>
-    <td>
-      <span class="badge badge--${typeClass}">${typeLabel}</span>
-      ${journey.type === 'transit' ? `<div style="font-size:0.7rem;color:#999;margin-top:3px">Dép. ${escHtml(journey.departureTime)}</div>` : ''}
-    </td>
-    ${renderWeatherCell(morningData, 'morn', morningCityLabel)}
-    ${renderWeatherCell(afternoonData, 'day', afternoonCityLabel)}
+    ${renderWeatherCell(morningData, 'morn', morningCityLabel, 'col-matin')}
+    ${renderWeatherCell(afternoonData, 'day', afternoonCityLabel, 'col-apmidi')}
     <td class="cell-minmax">${minMaxHtml}</td>
     <td class="cell-rain">${rainHtml}</td>
     <td>${windHtml}</td>
-    <td>${uvHtml}</td>
+    <td class="col-uv">${uvHtml}</td>
   </tr>`;
 }
 
@@ -710,7 +682,7 @@ function renderRowError(index, journey, error) {
       <div class="cell-date-day">${escHtml(capitalizeFirst(dayStr))}</div>
       <div class="cell-date-full">${escHtml(dateStr)}</div>
     </td>
-    <td colspan="8">
+    <td colspan="99">
       <div class="row-error-cell">
         <span>⚠️</span>
         <span>${escHtml(error.message || 'Erreur de chargement')}</span>
@@ -785,6 +757,69 @@ function renderGeoLegend(citiesMap, stages) {
   return `<p class="geo-legend-title">Géocodage OWM</p><div class="geo-legend-stages">${rows}</div>`;
 }
 
+/**
+ * Légende des colonnes du tableau — rendu statique, indépendant des données.
+ */
+function renderTableLegend() {
+  return `<div class="table-legend">
+  <p class="table-legend-title">Légende des colonnes</p>
+  <dl class="table-legend-grid">
+
+    <dt>Matin</dt>
+    <dd>Icône météo et température de la matinée (<code>temp.morn</code> OWM).
+      Pour les jours de <span class="leg-type leg-type--transit">transit</span> :
+      données de la <strong>ville de départ</strong> — représente les conditions au moment où vous partez.</dd>
+
+    <dt>Après-midi</dt>
+    <dd>Icône météo et température de l'après-midi (<code>temp.day</code> OWM).
+      Pour les jours de <span class="leg-type leg-type--transit">transit</span> :
+      données de la <strong>ville d'arrivée</strong> — représente les conditions à destination.</dd>
+
+    <dt>Min / Max</dt>
+    <dd>Températures extrêmes sur <strong>l'intégralité des 24 h</strong> (<code>temp.min</code> / <code>temp.max</code> OWM).
+      Pour les jours de <span class="leg-type leg-type--transit">transit</span> :
+      minimum et maximum <strong>globaux entre les deux villes</strong> (le plus froid des deux minimums, le plus chaud des deux maximums).</dd>
+
+    <dt>Pluie</dt>
+    <dd>Cumul de précipitations sur 24 h (<strong>mm</strong>) et probabilité de pluie (<strong>%</strong>).
+      Pour les jours de <span class="leg-type leg-type--transit">transit</span> :
+      valeurs de la <strong>ville d'arrivée</strong>.
+      "Pas de pluie" = 0 mm <em>et</em> probabilité &lt; 5 %.
+      La probabilité n'est pas disponible pour les étapes à plus de 8 jours.</dd>
+
+    <dt>Vent</dt>
+    <dd>Vitesse <strong>maximale</strong> du vent sur 24 h (km/h) + direction d'où <em>vient</em> le vent (la flèche pointe vers l'origine du vent).
+      Pour les jours de <span class="leg-type leg-type--transit">transit</span> :
+      vitesse = maximum entre les deux villes ; direction = ville d'arrivée.
+      <span class="leg-wind-scale">
+        <span style="color:#a07800;font-weight:600">●</span> ≥ 20 km/h gênant &nbsp;
+        <span style="color:#c05800;font-weight:600">●</span> ≥ 30 km/h difficile &nbsp;
+        <span style="color:#c0392b;font-weight:600">●</span> ≥ 40 km/h dangereux
+      </span></dd>
+
+    <dt>UV</dt>
+    <dd>Indice UV au pic de la journée.
+      <strong>N/A</strong> pour les étapes à plus de 8 jours (l'endpoint <code>day_summary</code> ne fournit pas l'UV).
+      <span class="leg-uv-scale">
+        <span class="uv-badge uv-badge--low">1–2</span>
+        <span class="uv-badge uv-badge--moderate">3–5</span>
+        <span class="uv-badge uv-badge--high">6</span>
+        <span class="uv-badge uv-badge--very-high">7–10</span>
+        <span class="uv-badge uv-badge--extreme">≥ 11</span>
+      </span></dd>
+
+    <dt>Bordure colorée</dt>
+    <dd>
+      <span class="leg-type leg-type--depart">Départ</span> Premier jour du voyage. &nbsp;
+      <span class="leg-type leg-type--sur-place">Étape</span> Même ville que la veille. &nbsp;
+      <span class="leg-type leg-type--transit">Transit</span> Changement de ville.
+    </dd>
+
+  </dl>
+  <p class="table-legend-note">Pour les étapes à plus de 8 jours, OWM utilise l'endpoint <code>day_summary</code> : pas d'UV, pas de probabilité de pluie, pas d'icône météo. Les données sont mises en cache localement pendant 1 h.</p>
+</div>`;
+}
+
 // ----------------------------------------------------------------
 // Section 7 — Orchestration principale
 // ----------------------------------------------------------------
@@ -847,6 +882,7 @@ async function init() {
         </tbody>
       </table>
     </div>
+    ${renderTableLegend()}
     <div id="geo-legend" class="geo-legend"></div>`;
 
   // Lancer tous les fetches en parallèle, remplacer chaque squelette au fil de l'eau

@@ -114,26 +114,6 @@ body {
   font-style: italic;
 }
 
-.btn-refresh {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-xs);
-  padding: var(--space-sm) var(--space-md);
-  background: var(--color-depart-bg);
-  border: 1px solid var(--color-depart);
-  border-radius: 8px;
-  color: var(--color-depart);
-  font-family: var(--font-sans);
-  font-size: 0.88rem;
-  cursor: pointer;
-  transition: background 0.15s, transform 0.1s;
-  white-space: nowrap;
-}
-
-.btn-refresh:hover  { background: #dce6f0; }
-.btn-refresh:active { transform: scale(0.97); }
-.btn-refresh svg    { width: 16px; height: 16px; }
-
 /* -----------------------------------------------
    Tableau des journées
    ----------------------------------------------- */
@@ -146,7 +126,7 @@ body {
 
 .journey-table {
   width: 100%;
-  min-width: 640px; /* force scroll horizontal sur très petits écrans */
+  min-width: 480px; /* réduit depuis 640px : Matin+Après-midi masqués sur mobile */
   border-collapse: collapse;
   background: var(--color-surface);
   font-size: 0.88rem;
@@ -422,11 +402,154 @@ body {
 /* -----------------------------------------------
    Responsive mobile
    ----------------------------------------------- */
+/* Heure de départ sur les jours transit (anciennement dans col. Type) */
+.cell-stage-deptime {
+  font-size: 0.7rem;
+  color: var(--color-text-muted);
+  margin-top: 2px;
+}
+
+/* -----------------------------------------------
+   Responsive mobile (≤ 520 px)
+   Masque uniquement UV — garde :
+   Date | Étape | Matin | Après-midi | Min/Max | Pluie | Vent
+   ----------------------------------------------- */
+@media (max-width: 520px) {
+  /* Only hide UV on mobile — Matin/Après-midi kept visible per user request */
+  .col-uv { display: none; }
+
+  .journey-table {
+    min-width: 0;
+    font-size: 0.80rem;
+  }
+
+  .journey-table thead th,
+  .journey-table td {
+    padding: 6px 6px;
+  }
+
+  /* Weather cells: smaller icon, hide description text */
+  .cell-weather-icon,
+  .cell-weather-icon-placeholder { width: 28px; height: 28px; }
+  .cell-weather-desc { display: none; }
+  .cell-weather { gap: 4px; min-width: 60px; }
+
+  /* Étape: allow wrapping */
+  .cell-stage { white-space: normal; }
+  .cell-stage-location { flex-wrap: wrap; white-space: normal; }
+
+  /* Pluie: allow wrapping */
+  .cell-rain { white-space: normal; min-width: 55px; }
+}
+
 @media (max-width: 639px) {
   #app { padding: var(--space-md) var(--space-sm); }
   .header-left h1 { font-size: 1.4rem; }
   .header-inner { flex-direction: column; align-items: flex-start; }
   .header-right { width: 100%; }
+}
+
+/* -----------------------------------------------
+   Légende des colonnes (après le tableau)
+   ----------------------------------------------- */
+.table-legend {
+  margin-top: var(--space-lg);
+  padding: var(--space-md) var(--space-lg);
+  background: var(--color-surface);
+  border-radius: 10px;
+  border: 1px solid var(--color-border);
+  font-size: 0.78rem;
+  color: var(--color-text-secondary);
+  line-height: 1.55;
+}
+
+.table-legend-title {
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--color-text-muted);
+  margin-bottom: var(--space-md);
+}
+
+.table-legend-grid {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 10px 20px;
+  align-items: start;
+}
+
+.table-legend-grid dt {
+  font-weight: 700;
+  font-size: 0.75rem;
+  color: var(--color-text);
+  white-space: nowrap;
+  padding-top: 1px;
+}
+
+.table-legend-grid dd {
+  margin: 0;
+}
+
+.table-legend-grid code {
+  background: var(--color-bg);
+  padding: 1px 4px;
+  border-radius: 3px;
+  font-size: 0.72rem;
+}
+
+.leg-uv-scale {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+  vertical-align: middle;
+}
+.leg-uv-scale .uv-badge {
+  font-size: 0.68rem;
+  padding: 1px 5px;
+}
+
+.leg-wind-scale {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.75rem;
+}
+
+.leg-type {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 10px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  vertical-align: middle;
+}
+.leg-type--depart   { background: var(--color-depart-bg);   color: var(--color-depart);   border-left: 3px solid var(--color-depart); }
+.leg-type--sur-place{ background: var(--color-on-place-bg); color: var(--color-on-place); border-left: 3px solid var(--color-on-place); }
+.leg-type--transit  { background: var(--color-transit-bg);  color: var(--color-transit);  border-left: 3px solid var(--color-transit); }
+
+.table-legend-note {
+  margin-top: var(--space-md);
+  font-size: 0.72rem;
+  color: var(--color-text-muted);
+  font-style: italic;
+  border-top: 1px solid var(--color-border);
+  padding-top: var(--space-sm);
+}
+
+@media (max-width: 520px) {
+  .table-legend { padding: var(--space-sm) var(--space-md); }
+  .table-legend-grid {
+    grid-template-columns: 1fr;
+    gap: 8px 0;
+  }
+  .table-legend-grid dt {
+    margin-bottom: 2px;
+    border-left: 3px solid var(--color-border);
+    padding-left: 6px;
+  }
 }
 
 /* -----------------------------------------------
