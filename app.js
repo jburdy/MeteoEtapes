@@ -728,10 +728,10 @@ function renderRowError(index, journey, error) {
       <div class="cell-date-full">${escHtml(dateStr)}</div>
     </td>
     <td colspan="99">
-      <div class="row-error-cell">
+      <div class="row-error-cell" style="display:flex;align-items:center;gap:1rem;">
         <span>⚠️</span>
-        <span>${escHtml(error.message || 'Erreur de chargement')}</span>
-        <button class="btn-retry" data-index="${index}" type="button">Réessayer</button>
+        <span style="color:var(--pico-del-color);">${escHtml(error.message || 'Erreur de chargement')}</span>
+        <button class="outline" data-index="${index}" type="button" style="margin-bottom:0;padding:0.25rem 0.5rem;font-size:0.875rem;">Réessayer</button>
       </div>
     </td>
   </tr>`;
@@ -799,15 +799,18 @@ function renderGeoLegend(citiesMap, stages) {
     </div>`;
   }).join('');
 
-  return `<p class="geo-legend-title">Géocodage OWM</p><div class="geo-legend-stages">${rows}</div>`;
+  return `<article class="geo-legend">
+    <header><strong>Géocodage OWM</strong></header>
+    <div class="geo-legend-stages">${rows}</div>
+  </article>`;
 }
 
 /**
  * Légende des colonnes du tableau — rendu statique, indépendant des données.
  */
 function renderTableLegend() {
-  return `<div class="table-legend">
-  <p class="table-legend-title">Légende des colonnes</p>
+  return `<article class="table-legend">
+  <header><strong>Légende des colonnes</strong></header>
   <dl class="table-legend-grid">
 
     <dt>Matin</dt>
@@ -862,7 +865,7 @@ function renderTableLegend() {
 
   </dl>
   <p class="table-legend-note">Pour les étapes à plus de 8 jours, OWM utilise l'endpoint <code>day_summary</code> : pas d'UV, pas de probabilité de pluie, pas d'icône météo. Les données sont mises en cache localement pendant 1 h.</p>
-</div>`;
+</article>`;
 }
 
 // ----------------------------------------------------------------
@@ -920,16 +923,16 @@ async function init() {
   // Construire la structure tableau
   const container = document.getElementById('cards-container');
   container.innerHTML = `
-    <div class="table-wrapper">
-      <table class="journey-table">
+    <figure class="table-wrapper">
+      <table class="journey-table striped">
         ${renderTableHeader()}
         <tbody id="journey-tbody">
           ${journeys.map((j, i) => renderRowSkeleton(j, i)).join('')}
         </tbody>
       </table>
-    </div>
+    </figure>
     ${renderTableLegend()}
-    <div id="geo-legend" class="geo-legend"></div>`;
+    <div id="geo-legend"></div>`;
 
   // Lancer tous les fetches en parallèle, remplacer chaque squelette au fil de l'eau
   let lastFetchedAt = null;

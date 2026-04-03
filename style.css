@@ -1,31 +1,13 @@
 /* =============================================
    MetJourVille — style.css
-   Style "journal de voyage" — vanilla CSS
+   Style "journal de voyage" avec Pico CSS (override)
    ============================================= */
 
-/* -----------------------------------------------
-   Variables CSS
-   ----------------------------------------------- */
 :root {
-  /* Palette */
-  --color-bg: #faf7f2;
-  --color-surface: #ffffff;
-  --color-text: #2c2c2c;
-  --color-text-secondary: #666;
-  --color-text-muted: #999;
-  --color-border: #e8e0d5;
-  --color-row-hover: #fdf9f5;
-  --color-thead: #f0ebe4;
-
   /* Bordures par type de journée */
   --color-transit: #8b3a3a;
   --color-on-place: #5c7a5e;
   --color-depart: #4a6580;
-
-  /* Badges type */
-  --color-transit-bg: #f9eded;
-  --color-on-place-bg: #eef3ee;
-  --color-depart-bg: #eaeff5;
 
   /* UV (échelle OMS) */
   --uv-low: #4caf50;
@@ -33,305 +15,79 @@
   --uv-high: #ff8c00;
   --uv-very-high: #e53935;
   --uv-extreme: #9c27b0;
-
-  /* Typographie */
-  --font-serif: Georgia, Palatino, 'Palatino Linotype', serif;
-  --font-sans: system-ui, -apple-system, sans-serif;
-
-  /* Espacements */
-  --space-xs: 4px;
-  --space-sm: 8px;
-  --space-md: 16px;
-  --space-lg: 24px;
-  --space-xl: 32px;
 }
 
-/* -----------------------------------------------
-   Base reset
-   ----------------------------------------------- */
-*, *::before, *::after {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
-}
-
-body {
-  font-family: var(--font-sans);
-  background-color: var(--color-bg);
-  color: var(--color-text);
-  line-height: 1.5;
-  min-height: 100vh;
-}
-
-/* -----------------------------------------------
-   Page wrapper
-   ----------------------------------------------- */
-#app {
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: var(--space-lg) var(--space-md);
-}
-
-/* -----------------------------------------------
-   En-tête de page
-   ----------------------------------------------- */
-#page-header {
-  margin-bottom: var(--space-xl);
-}
-
+/* En-tête */
 .header-inner {
   display: flex;
-  align-items: flex-end;
   justify-content: space-between;
-  flex-wrap: wrap;
-  gap: var(--space-md);
-}
-
-.header-left h1 {
-  font-family: var(--font-serif);
-  font-size: 1.9rem;
-  font-weight: normal;
-  color: var(--color-text);
-  letter-spacing: -0.02em;
-}
-
-.header-period {
-  font-size: 0.9rem;
-  color: var(--color-text-secondary);
-  margin-top: var(--space-xs);
-}
-
-.header-right {
-  display: flex;
   align-items: center;
-  gap: var(--space-md);
   flex-wrap: wrap;
+  gap: 1rem;
+  margin-bottom: 2rem;
 }
+.header-inner h1 { margin-bottom: 0; }
+.countdown { text-align: center; margin-bottom: 2rem; }
+.countdown-value { font-size: 2rem; font-weight: bold; color: var(--pico-primary); }
 
-#header-updated {
-  font-size: 0.82rem;
-  color: var(--color-text-muted);
-  font-style: italic;
-}
-
-.countdown {
-  text-align: center;
-  margin-top: var(--space-md);
-  margin-bottom: var(--space-xs);
-}
-
-.countdown-label {
-  display: block;
-  font-size: 0.75rem;
-  font-weight: 600;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--color-text-muted);
-  margin-bottom: 6px;
-}
-
-.countdown-value {
-  display: inline-block;
-  font-family: var(--font-serif);
-  font-size: 2.4rem;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0.04em;
-  background: linear-gradient(135deg, var(--color-transit) 0%, #c0634a 50%, #d4813a 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-}
-
-/* -----------------------------------------------
-   Tableau des journées
-   ----------------------------------------------- */
+/* Tableau */
 .table-wrapper {
   overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
-  border-radius: 10px;
-  box-shadow: 0 2px 8px rgba(0,0,0,0.07), 0 1px 3px rgba(0,0,0,0.04);
+}
+table th { white-space: nowrap; }
+
+/* Bordure gauche colorée par type */
+tbody tr.row--transit  td:first-child { border-left: 4px solid var(--color-transit); }
+tbody tr.row--sur-place td:first-child { border-left: 4px solid var(--color-on-place); }
+tbody tr.row--depart   td:first-child { border-left: 4px solid var(--color-depart); }
+
+/* Jours passés — grisés mais visibles */
+tbody tr.row--past {
+  opacity: 0.5;
+  filter: grayscale(0.5);
+}
+tbody tr.row--past:hover {
+  opacity: 0.8;
 }
 
-.journey-table {
-  width: 100%;
-  min-width: 480px; /* réduit depuis 640px : Matin+Après-midi masqués sur mobile */
-  border-collapse: collapse;
-  background: var(--color-surface);
-  font-size: 0.88rem;
-}
-
-/* En-têtes */
-.journey-table thead th {
-  padding: 10px 14px;
-  background: var(--color-thead);
-  font-family: var(--font-sans);
-  font-size: 0.73rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--color-text-secondary);
-  border-bottom: 2px solid var(--color-border);
-  white-space: nowrap;
-  text-align: left;
-}
-
-.journey-table thead th:first-child {
-  border-radius: 10px 0 0 0;
-}
-.journey-table thead th:last-child {
-  border-radius: 0 10px 0 0;
-}
-
-/* Cellules */
-.journey-table td {
-  padding: 10px 14px;
-  border-bottom: 1px solid var(--color-border);
-  vertical-align: middle;
-}
-
-.journey-table tbody tr:last-child td {
-  border-bottom: none;
-}
-
-.journey-table tbody tr:last-child td:first-child {
-  border-radius: 0 0 0 10px;
-}
-.journey-table tbody tr:last-child td:last-child {
-  border-radius: 0 0 10px 0;
-}
-
-/* Hover */
-.journey-table tbody tr:hover td {
-  background: var(--color-row-hover);
-}
-
-/* Bordure gauche colorée par type (via pseudo-element sur la 1re cellule) */
-.journey-table tbody tr.row--transit  td:first-child { border-left: 4px solid var(--color-transit); }
-.journey-table tbody tr.row--sur-place td:first-child { border-left: 4px solid var(--color-on-place); }
-.journey-table tbody tr.row--depart   td:first-child { border-left: 4px solid var(--color-depart); }
-
-/* -----------------------------------------------
-   Contenu des cellules
-   ----------------------------------------------- */
-
-/* Cellule Date */
-.cell-date {
-  white-space: nowrap;
-}
-.cell-date-day {
-  font-family: var(--font-serif);
-  font-size: 0.82rem;
-  color: var(--color-text-secondary);
-  text-transform: capitalize;
-}
-.cell-date-full {
-  font-family: var(--font-serif);
-  font-size: 0.92rem;
-  font-weight: bold;
-  color: var(--color-text);
-  white-space: nowrap;
-}
-
-/* Cellule Étape */
-.cell-stage {
-  white-space: nowrap;
-}
-.cell-stage-location {
-  font-size: 0.92rem;
-  font-weight: 600;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  flex-wrap: nowrap;
-}
-.cell-stage-arrow {
-  color: var(--color-transit);
-}
-.cell-stage-resolved {
-  font-size: 0.72rem;
-  color: var(--color-text-muted);
-  font-style: italic;
-  margin-top: 2px;
-  white-space: normal;
-}
-
-/* Badge type */
-.badge {
-  display: inline-block;
-  padding: 2px 7px;
-  border-radius: 10px;
-  font-size: 0.68rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  white-space: nowrap;
-  margin-top: 3px;
-}
-.badge--transit  { background: var(--color-transit-bg);  color: var(--color-transit); }
-.badge--sur-place{ background: var(--color-on-place-bg); color: var(--color-on-place); }
-.badge--depart   { background: var(--color-depart-bg);   color: var(--color-depart); }
+/* Cellules Météo et UV */
+.col-matin, .col-apmidi, .col-uv { text-align: center; }
 
 /* Cellule météo (Matin / Après-midi) */
 .cell-weather {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 6px;
-  min-width: 80px;
+  justify-content: center;
+  gap: 8px;
 }
 .cell-weather-icon {
-  width: 36px;
-  height: 36px;
+  width: 48px;
+  height: 48px;
   flex-shrink: 0;
 }
 .cell-weather-icon-placeholder {
-  width: 36px;
-  height: 36px;
+  width: 48px;
+  height: 48px;
   border-radius: 50%;
-  background: var(--color-border);
+  background: var(--pico-muted-border-color);
   flex-shrink: 0;
 }
-.cell-weather-info {}
+.cell-weather-info {
+  display: flex;
+  flex-direction: column;
+}
 .cell-weather-city {
-  font-size: 0.7rem;
-  color: var(--color-text-secondary);
+  font-size: 0.75rem;
+  color: var(--pico-muted-color);
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 90px;
 }
 .cell-weather-temp {
-  font-size: 1.05rem;
-  font-weight: 600;
-  color: var(--color-text);
-  line-height: 1.1;
+  font-size: 1.1rem;
+  font-weight: bold;
 }
 .cell-weather-desc {
-  font-size: 0.7rem;
-  color: var(--color-text-secondary);
-  font-style: italic;
-  max-width: 90px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* Cellule Min/Max */
-.cell-minmax {
-  white-space: nowrap;
-  font-size: 0.83rem;
-  color: var(--color-text-secondary);
-}
-.cell-minmax-min { color: #4a6580; }
-.cell-minmax-max { color: #8b3a3a; font-weight: 600; }
-
-/* Cellule Pluie */
-.cell-rain {
-  white-space: nowrap;
-  font-size: 0.83rem;
-}
-.cell-rain-none {
-  color: var(--color-on-place);
+  font-size: 0.75rem;
+  color: var(--pico-muted-color);
   font-style: italic;
 }
 
@@ -341,339 +97,79 @@ body {
   align-items: center;
   gap: 4px;
   white-space: nowrap;
-  font-size: 0.83rem;
 }
 .wind-arrow {
   display: inline-flex;
   align-items: center;
-  color: var(--color-text-secondary);
+  color: var(--pico-muted-color);
 }
 .wind-arrow svg {
   width: 14px;
   height: 14px;
 }
 
+/* Vent — couleurs selon intensité (vélo) */
+.wind-level--moderate         { color: #a07800; }
+.wind-level--moderate svg     { color: #a07800; }
+.wind-level--high             { color: #c05800; font-weight: bold; }
+.wind-level--high svg         { color: #c05800; }
+.wind-level--danger           { color: #c0392b; font-weight: bold; }
+.wind-level--danger svg       { color: #c0392b; }
+
 /* Badge UV */
 .uv-badge {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  padding: 2px 7px;
-  border-radius: 10px;
+  padding: 2px 8px;
+  border-radius: 12px;
   font-size: 0.75rem;
-  font-weight: 600;
+  font-weight: bold;
   color: white;
-  text-shadow: 0 1px 1px rgba(0,0,0,0.2);
   white-space: nowrap;
 }
-.uv-badge--na        { background: #ccc; color: #555; text-shadow: none; }
+.uv-badge--na        { background: var(--pico-muted-border-color); color: var(--pico-color); }
 .uv-badge--low       { background: var(--uv-low); }
-.uv-badge--moderate  { background: var(--uv-moderate); color: #333; text-shadow: none; }
+.uv-badge--moderate  { background: var(--uv-moderate); color: #333; }
 .uv-badge--high      { background: var(--uv-high); }
 .uv-badge--very-high { background: var(--uv-very-high); }
 .uv-badge--extreme   { background: var(--uv-extreme); }
 
-/* -----------------------------------------------
-   État squelette
-   ----------------------------------------------- */
+/* Légende des types (dans table legend) */
+.leg-type {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 0.75rem;
+  font-weight: bold;
+  text-transform: uppercase;
+}
+.leg-type--depart   { color: var(--color-depart); border-left: 3px solid var(--color-depart); }
+.leg-type--sur-place{ color: var(--color-on-place); border-left: 3px solid var(--color-on-place); }
+.leg-type--transit  { color: var(--color-transit); border-left: 3px solid var(--color-transit); }
+
+/* Distance entre deux étapes consécutives (warnings) */
+.geo-dist--warn   { color: #a07800; font-weight: bold; }
+.geo-dist--danger { color: #c0392b; font-weight: bold; }
+
+/* Squelette */
 @keyframes skeleton-pulse {
   0%, 100% { opacity: 1; }
   50%       { opacity: 0.4; }
 }
-
 .skeleton-cell {
-  background: var(--color-border);
+  background: var(--pico-muted-border-color);
   border-radius: 4px;
   animation: skeleton-pulse 1.5s ease-in-out infinite;
   display: inline-block;
 }
 
-/* -----------------------------------------------
-   État erreur (ligne)
-   ----------------------------------------------- */
-.row-error-cell {
-  display: flex;
-  align-items: center;
-  gap: var(--space-sm);
-  color: #c0392b;
-  font-size: 0.85rem;
-}
-
-.btn-retry {
-  padding: 3px 10px;
-  background: #fee8e8;
-  border: 1px solid #c0392b;
-  border-radius: 6px;
-  color: #c0392b;
-  font-size: 0.8rem;
-  cursor: pointer;
-  white-space: nowrap;
-}
-.btn-retry:hover { background: #fdd0d0; }
-
-/* -----------------------------------------------
-   Message d'erreur global (config manquante)
-   ----------------------------------------------- */
-.config-error {
-  max-width: 560px;
-  margin: var(--space-xl) auto;
-  padding: var(--space-xl);
-  background: var(--color-surface);
-  border-radius: 10px;
-  box-shadow: 0 2px 8px rgba(0,0,0,0.07);
-  border-left: 4px solid #c0392b;
-  text-align: center;
-}
-.config-error h2 { font-family: var(--font-serif); font-size: 1.3rem; margin-bottom: var(--space-md); color: #c0392b; }
-.config-error p  { font-size: 0.9rem; color: var(--color-text-secondary); margin-bottom: var(--space-sm); }
-.config-error code { background: var(--color-bg); padding: 2px 6px; border-radius: 4px; font-size: 0.85rem; }
-
-/* -----------------------------------------------
-   Responsive mobile
-   ----------------------------------------------- */
-/* Heure de départ sur les jours transit (anciennement dans col. Type) */
-.cell-stage-deptime {
-  font-size: 0.7rem;
-  color: var(--color-text-muted);
-  margin-top: 2px;
-}
-
-/* -----------------------------------------------
-   Responsive mobile (≤ 520 px)
-   Masque uniquement UV — garde :
-   Date | Étape | Matin | Après-midi | Min/Max | Pluie | Vent
-   ----------------------------------------------- */
-@media (max-width: 520px) {
-  /* Only hide UV on mobile — Matin/Après-midi kept visible per user request */
+/* Responsive mobile */
+@media (max-width: 768px) {
   .col-uv { display: none; }
-
-  .journey-table {
-    min-width: 0;
-    font-size: 0.80rem;
-  }
-
-  .journey-table thead th,
-  .journey-table td {
-    padding: 6px 6px;
-  }
-
-  /* Weather cells: smaller icon, hide description text */
-  .cell-weather-icon,
-  .cell-weather-icon-placeholder { width: 28px; height: 28px; }
+  table { font-size: 0.85rem; }
   .cell-weather-desc { display: none; }
-  .cell-weather { gap: 4px; min-width: 60px; }
-
-  /* Étape: allow wrapping */
-  .cell-stage { white-space: normal; }
-  .cell-stage-location { flex-wrap: wrap; white-space: normal; }
-
-  /* Pluie: allow wrapping */
-  .cell-rain { white-space: normal; min-width: 55px; }
-}
-
-@media (max-width: 639px) {
-  #app { padding: var(--space-md) var(--space-sm); }
-  .header-left h1 { font-size: 1.4rem; }
-  .header-inner { flex-direction: column; align-items: flex-start; }
-  .header-right { width: 100%; }
-}
-
-/* -----------------------------------------------
-   Légende des colonnes (après le tableau)
-   ----------------------------------------------- */
-.table-legend {
-  margin-top: var(--space-lg);
-  padding: var(--space-md) var(--space-lg);
-  background: var(--color-surface);
-  border-radius: 10px;
-  border: 1px solid var(--color-border);
-  font-size: 0.78rem;
-  color: var(--color-text-secondary);
-  line-height: 1.55;
-}
-
-.table-legend-title {
-  font-size: 0.68rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.07em;
-  color: var(--color-text-muted);
-  margin-bottom: var(--space-md);
-}
-
-.table-legend-grid {
-  display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: 10px 20px;
-  align-items: start;
-}
-
-.table-legend-grid dt {
-  font-weight: 700;
-  font-size: 0.75rem;
-  color: var(--color-text);
-  white-space: nowrap;
-  padding-top: 1px;
-}
-
-.table-legend-grid dd {
-  margin: 0;
-}
-
-.table-legend-grid code {
-  background: var(--color-bg);
-  padding: 1px 4px;
-  border-radius: 3px;
-  font-size: 0.72rem;
-}
-
-.leg-uv-scale {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin-top: 4px;
-  vertical-align: middle;
-}
-.leg-uv-scale .uv-badge {
-  font-size: 0.68rem;
-  padding: 1px 5px;
-}
-
-.leg-wind-scale {
-  display: block;
-  margin-top: 4px;
-  font-size: 0.75rem;
-}
-
-.leg-type {
-  display: inline-block;
-  padding: 1px 6px;
-  border-radius: 10px;
-  font-size: 0.68rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-  vertical-align: middle;
-}
-.leg-type--depart   { background: var(--color-depart-bg);   color: var(--color-depart);   border-left: 3px solid var(--color-depart); }
-.leg-type--sur-place{ background: var(--color-on-place-bg); color: var(--color-on-place); border-left: 3px solid var(--color-on-place); }
-.leg-type--transit  { background: var(--color-transit-bg);  color: var(--color-transit);  border-left: 3px solid var(--color-transit); }
-
-.table-legend-note {
-  margin-top: var(--space-md);
-  font-size: 0.72rem;
-  color: var(--color-text-muted);
-  font-style: italic;
-  border-top: 1px solid var(--color-border);
-  padding-top: var(--space-sm);
-}
-
-@media (max-width: 520px) {
-  .table-legend { padding: var(--space-sm) var(--space-md); }
-  .table-legend-grid {
-    grid-template-columns: 1fr;
-    gap: 8px 0;
-  }
-  .table-legend-grid dt {
-    margin-bottom: 2px;
-    border-left: 3px solid var(--color-border);
-    padding-left: 6px;
+  .cell-weather-icon, .cell-weather-icon-placeholder {
+    width: 32px;
+    height: 32px;
   }
 }
-
-/* -----------------------------------------------
-   Vent — couleurs selon intensité (vélo)
-   < 20 km/h : neutre
-   20-29     : gênant  (ambre)
-   30-39     : difficile (orange)
-   ≥ 40      : dangereux (rouge)
-   ----------------------------------------------- */
-.cell-wind.wind-level--moderate         { color: #a07800; }
-.cell-wind.wind-level--moderate svg     { color: #a07800; }
-.cell-wind.wind-level--high             { color: #c05800; font-weight: 600; }
-.cell-wind.wind-level--high svg         { color: #c05800; }
-.cell-wind.wind-level--danger           { color: #c0392b; font-weight: 700; }
-.cell-wind.wind-level--danger svg       { color: #c0392b; }
-
-/* -----------------------------------------------
-   Jours passés — grisés mais visibles
-   ----------------------------------------------- */
-.journey-table tbody tr.row--past {
-  opacity: 0.42;
-  filter: grayscale(0.35);
-}
-.journey-table tbody tr.row--past:hover {
-  opacity: 0.60;
-}
-
-/* -----------------------------------------------
-   Légende de géocodage (bas de page)
-   ----------------------------------------------- */
-.geo-legend {
-  margin-top: var(--space-md);
-  padding: var(--space-sm) var(--space-md);
-  font-size: 0.72rem;
-  color: var(--color-text-muted);
-}
-
-.geo-legend-title {
-  font-size: 0.68rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--color-text-muted);
-  margin-bottom: var(--space-sm);
-}
-
-/* Conteneur vertical des étapes */
-.geo-legend-stages {
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-}
-
-.geo-legend-stage {
-  display: flex;
-  flex-direction: column;
-}
-
-/* Ligne d'une étape : nom config → nom OWM résolu  coordonnées */
-.geo-legend-stage-row {
-  display: flex;
-  align-items: baseline;
-  gap: 5px;
-  flex-wrap: wrap;
-}
-
-.geo-legend-input {
-  font-weight: 600;
-  color: var(--color-text-secondary);
-  white-space: nowrap;
-}
-
-.geo-legend-arrow {
-  color: var(--color-border);
-  font-size: 0.65rem;
-}
-
-.geo-legend-resolved {
-  font-style: italic;
-  color: var(--color-text-muted);
-}
-
-.geo-legend-coords {
-  font-size: 0.65rem;
-  color: var(--color-border);
-  white-space: nowrap;
-}
-
-/* Distance entre deux étapes consécutives */
-.geo-legend-dist {
-  padding: 1px 0 1px 16px;
-  font-size: 0.68rem;
-  color: var(--color-text-muted);
-  line-height: 1.6;
-}
-
-.geo-legend-dist.geo-dist--warn   { color: #a07800; font-weight: 600; }
-.geo-legend-dist.geo-dist--danger { color: #c0392b; font-weight: 700; }
