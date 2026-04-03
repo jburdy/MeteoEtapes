@@ -1,0 +1,564 @@
+/* =============================================
+   MetJourVille — style.css
+   Style "journal de voyage" — vanilla CSS
+   ============================================= */
+
+/* -----------------------------------------------
+   2.1 Variables CSS (couleurs, typographies, espacements)
+   ----------------------------------------------- */
+:root {
+  /* Palette principale */
+  --color-bg: #faf7f2;
+  --color-surface: #ffffff;
+  --color-text: #2c2c2c;
+  --color-text-secondary: #666;
+  --color-text-muted: #999;
+  --color-border: #e8e0d5;
+
+  /* Bordures colorées par type de journée */
+  --color-transit: #8b3a3a;      /* bordeaux / terracotta */
+  --color-on-place: #5c7a5e;     /* vert sauge */
+  --color-depart: #4a6580;       /* bleu ardoise */
+
+  /* Badges type */
+  --color-transit-bg: #f9eded;
+  --color-on-place-bg: #eef3ee;
+  --color-depart-bg: #eaeff5;
+
+  /* UV (échelle OMS) */
+  --uv-low: #4caf50;       /* 0–2 */
+  --uv-moderate: #f9c908;  /* 3–5 */
+  --uv-high: #ff8c00;      /* 6–7 */
+  --uv-very-high: #e53935; /* 8–10 */
+  --uv-extreme: #9c27b0;   /* 11+ */
+
+  /* Typographie */
+  --font-serif: Georgia, Palatino, 'Palatino Linotype', serif;
+  --font-sans: system-ui, -apple-system, sans-serif;
+
+  /* Espacements */
+  --space-xs: 4px;
+  --space-sm: 8px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 32px;
+
+  /* Carte */
+  --card-min-width: 280px;
+  --card-max-width: 340px;
+  --card-radius: 12px;
+  --card-border-left: 4px;
+  --card-shadow: 0 2px 8px rgba(0, 0, 0, 0.08), 0 1px 3px rgba(0, 0, 0, 0.05);
+}
+
+/* -----------------------------------------------
+   Base reset
+   ----------------------------------------------- */
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: var(--font-sans);
+  background-color: var(--color-bg);
+  color: var(--color-text);
+  line-height: 1.5;
+  min-height: 100vh;
+}
+
+/* -----------------------------------------------
+   2.2 Fond de page et en-tête
+   ----------------------------------------------- */
+#app {
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: var(--space-lg) var(--space-md);
+}
+
+#page-header {
+  margin-bottom: var(--space-xl);
+}
+
+.header-inner {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-md);
+}
+
+.header-title {
+  font-family: var(--font-serif);
+  font-size: 2rem;
+  font-weight: normal;
+  color: var(--color-text);
+  letter-spacing: -0.02em;
+}
+
+.header-period {
+  font-family: var(--font-sans);
+  font-size: 0.95rem;
+  color: var(--color-text-secondary);
+  margin-top: var(--space-xs);
+}
+
+.btn-refresh {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  padding: var(--space-sm) var(--space-md);
+  background: var(--color-depart-bg);
+  border: 1px solid var(--color-depart);
+  border-radius: 8px;
+  color: var(--color-depart);
+  font-family: var(--font-sans);
+  font-size: 0.9rem;
+  cursor: pointer;
+  transition: background 0.15s, transform 0.1s;
+  white-space: nowrap;
+}
+
+.btn-refresh:hover {
+  background: #dce6f0;
+}
+
+.btn-refresh:active {
+  transform: scale(0.97);
+}
+
+.btn-refresh svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* -----------------------------------------------
+   2.3 Conteneur de cartes (flex, scroll horizontal desktop, vertical mobile)
+   ----------------------------------------------- */
+.cards-container {
+  display: flex;
+  flex-direction: row;
+  gap: var(--space-lg);
+  overflow-x: auto;
+  padding-bottom: var(--space-md);
+  /* scroll doux */
+  scroll-snap-type: x mandatory;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Scrollbar stylisée (desktop) */
+.cards-container::-webkit-scrollbar {
+  height: 6px;
+}
+.cards-container::-webkit-scrollbar-track {
+  background: transparent;
+}
+.cards-container::-webkit-scrollbar-thumb {
+  background: var(--color-border);
+  border-radius: 3px;
+}
+
+/* -----------------------------------------------
+   2.4 Structure d'une carte
+   ----------------------------------------------- */
+.card {
+  flex: 0 0 auto;
+  min-width: var(--card-min-width);
+  max-width: var(--card-max-width);
+  width: 300px;
+  background: var(--color-surface);
+  border-radius: var(--card-radius);
+  box-shadow: var(--card-shadow);
+  border-left: var(--card-border-left) solid var(--color-border);
+  overflow: hidden;
+  scroll-snap-align: start;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Bordure colorée selon le type */
+.card.card--transit {
+  border-left-color: var(--color-transit);
+}
+.card.card--sur-place {
+  border-left-color: var(--color-on-place);
+}
+.card.card--depart {
+  border-left-color: var(--color-depart);
+}
+
+/* En-tête de carte */
+.card-header {
+  padding: var(--space-md) var(--space-md) var(--space-sm);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.card-date {
+  font-family: var(--font-serif);
+  font-size: 1rem;
+  font-weight: normal;
+  color: var(--color-text);
+  margin-bottom: var(--space-xs);
+}
+
+.card-location {
+  font-family: var(--font-serif);
+  font-size: 1.15rem;
+  font-weight: bold;
+  color: var(--color-text);
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  flex-wrap: wrap;
+}
+
+.card-location-arrow {
+  color: var(--color-transit);
+  font-style: normal;
+}
+
+.card-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 12px;
+  font-family: var(--font-sans);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  margin-top: var(--space-xs);
+}
+
+.card-badge--transit {
+  background: var(--color-transit-bg);
+  color: var(--color-transit);
+}
+.card-badge--sur-place {
+  background: var(--color-on-place-bg);
+  color: var(--color-on-place);
+}
+.card-badge--depart {
+  background: var(--color-depart-bg);
+  color: var(--color-depart);
+}
+
+/* Corps de carte */
+.card-body {
+  padding: var(--space-md);
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+
+/* Pied de carte */
+.card-footer {
+  padding: var(--space-sm) var(--space-md);
+  border-top: 1px solid var(--color-border);
+  font-size: 0.78rem;
+  color: var(--color-text-muted);
+  text-align: right;
+}
+
+/* -----------------------------------------------
+   2.5 Split matin/après-midi sur les cartes transit
+   ----------------------------------------------- */
+.card-split {
+  display: flex;
+  gap: var(--space-sm);
+}
+
+.card-split .weather-block {
+  flex: 1;
+  min-width: 0;
+}
+
+.card-split-separator {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 var(--space-xs);
+  color: var(--color-transit);
+  font-size: 1.4rem;
+  font-weight: bold;
+  align-self: center;
+}
+
+/* Bloc météo */
+.weather-block {
+  background: var(--color-bg);
+  border-radius: 8px;
+  padding: var(--space-sm) var(--space-sm);
+}
+
+.weather-block-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--color-text-secondary);
+  margin-bottom: var(--space-sm);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.weather-block-main {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  margin-bottom: var(--space-sm);
+}
+
+.weather-icon {
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+}
+
+.weather-temp {
+  font-family: var(--font-sans);
+  font-size: 1.6rem;
+  font-weight: 600;
+  color: var(--color-text);
+  line-height: 1;
+}
+
+.weather-temp-minmax {
+  font-size: 0.78rem;
+  color: var(--color-text-secondary);
+  margin-top: 2px;
+}
+
+.weather-description {
+  font-size: 0.8rem;
+  color: var(--color-text-secondary);
+  margin-bottom: var(--space-sm);
+  font-style: italic;
+}
+
+.weather-details {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.weather-detail-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  font-size: 0.82rem;
+  color: var(--color-text);
+}
+
+.weather-detail-row .detail-label {
+  color: var(--color-text-secondary);
+  min-width: 40px;
+  font-size: 0.76rem;
+}
+
+.weather-detail-row .detail-value {
+  font-weight: 500;
+}
+
+.weather-detail-row .detail-value.no-rain {
+  color: var(--color-on-place);
+  font-weight: normal;
+  font-style: italic;
+}
+
+/* Flèche de vent */
+.wind-arrow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+}
+
+.wind-arrow svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* Badge UV */
+.uv-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 10px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: white;
+  text-shadow: 0 1px 1px rgba(0,0,0,0.2);
+}
+
+.uv-badge--na {
+  background: #ccc;
+  color: #555;
+  text-shadow: none;
+}
+
+.uv-badge--low      { background: var(--uv-low); }
+.uv-badge--moderate { background: var(--uv-moderate); color: #333; text-shadow: none; }
+.uv-badge--high     { background: var(--uv-high); }
+.uv-badge--very-high{ background: var(--uv-very-high); }
+.uv-badge--extreme  { background: var(--uv-extreme); }
+
+/* -----------------------------------------------
+   2.6 États de chargement (squelette) et d'erreur
+   ----------------------------------------------- */
+
+/* Animation squelette */
+@keyframes skeleton-pulse {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0.4; }
+}
+
+.skeleton-line {
+  background: var(--color-border);
+  border-radius: 4px;
+  animation: skeleton-pulse 1.5s ease-in-out infinite;
+}
+
+.card--skeleton .card-header {
+  padding: var(--space-md);
+}
+
+.card--skeleton .skeleton-title {
+  height: 14px;
+  width: 55%;
+  margin-bottom: var(--space-sm);
+}
+
+.card--skeleton .skeleton-subtitle {
+  height: 18px;
+  width: 75%;
+  margin-bottom: var(--space-xs);
+}
+
+.card--skeleton .skeleton-badge {
+  height: 12px;
+  width: 40%;
+  border-radius: 12px;
+}
+
+.card--skeleton .card-body {
+  padding: var(--space-md);
+  gap: var(--space-sm);
+}
+
+.card--skeleton .skeleton-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+}
+
+.card--skeleton .skeleton-temp {
+  height: 28px;
+  width: 60px;
+}
+
+.card--skeleton .skeleton-detail {
+  height: 12px;
+}
+
+.card--skeleton .skeleton-detail-short {
+  width: 70%;
+}
+
+.card--skeleton .skeleton-detail-medium {
+  width: 85%;
+}
+
+/* Carte en erreur */
+.card--error .card-body {
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: var(--space-xl) var(--space-md);
+}
+
+.error-icon {
+  font-size: 2rem;
+  margin-bottom: var(--space-sm);
+}
+
+.error-message {
+  font-size: 0.85rem;
+  color: var(--color-text-secondary);
+  margin-bottom: var(--space-md);
+}
+
+.btn-retry {
+  padding: var(--space-sm) var(--space-md);
+  background: #fee8e8;
+  border: 1px solid #c0392b;
+  border-radius: 8px;
+  color: #c0392b;
+  font-size: 0.85rem;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.btn-retry:hover {
+  background: #fdd0d0;
+}
+
+/* -----------------------------------------------
+   Message d'erreur global (config manquante)
+   ----------------------------------------------- */
+.config-error {
+  max-width: 600px;
+  margin: var(--space-xl) auto;
+  padding: var(--space-xl);
+  background: var(--color-surface);
+  border-radius: var(--card-radius);
+  box-shadow: var(--card-shadow);
+  border-left: 4px solid #c0392b;
+  text-align: center;
+}
+
+.config-error h2 {
+  font-family: var(--font-serif);
+  font-size: 1.3rem;
+  margin-bottom: var(--space-md);
+  color: #c0392b;
+}
+
+.config-error p {
+  font-size: 0.9rem;
+  color: var(--color-text-secondary);
+  margin-bottom: var(--space-sm);
+}
+
+.config-error code {
+  background: var(--color-bg);
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: 0.85rem;
+  color: var(--color-text);
+}
+
+/* -----------------------------------------------
+   Responsive mobile (< 640px) — 8.1
+   ----------------------------------------------- */
+@media (max-width: 639px) {
+  .cards-container {
+    flex-direction: column;
+    overflow-x: visible;
+    scroll-snap-type: none;
+    padding-bottom: 0;
+  }
+
+  .card {
+    width: 100%;
+    max-width: 100%;
+    flex: none;
+  }
+
+  .header-title {
+    font-size: 1.5rem;
+  }
+}

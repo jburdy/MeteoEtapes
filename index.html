@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Journal de Voyage Météo</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="app">
+    <header id="page-header"></header>
+    <main id="cards-container" class="cards-container"></main>
+  </div>
+
+  <script>
+    // Sentinel pour détecter si config.js est absent
+    window.__CONFIG_LOADED = false;
+  </script>
+  <script src="config.js" onerror="window.__CONFIG_MISSING = true"></script>
+  <script src="app.js"></script>
+</body>
+</html>
