@@ -489,8 +489,8 @@ async function _doGetWeatherForCity(cityName, date, apiKey, departureTime, arriv
     let daily;
     let hourly = [];
     if (onecallEntry && isCacheValid(onecallEntry)) {
-      daily = onecallEntry.data.daily || [];
-      hourly = onecallEntry.data.hourly || [];
+      daily = (onecallEntry.data && onecallEntry.data.daily) || onecallEntry.daily || [];
+      hourly = (onecallEntry.data && onecallEntry.data.hourly) || [];
       fetchedAt = onecallEntry.fetchedAt; // heure du vrai appel OWM
     } else {
       const onecallData = await fetchOnecall(lat, lon, apiKey);
