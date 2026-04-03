@@ -14,16 +14,10 @@ Welcome, AI Coding Agent! This file contains the foundational rules, conventions
 
 ### 1. Build & Run
 There is **no build step** (no Webpack, Vite, Babel, etc.). The application is designed to be served statically.
-To run the app, start a local HTTP server in the root directory:
+To run the app, start a local HTTP server in the root directory using `uv` (do NOT use `npx`):
 ```bash
-# Using Node's serve
-npx serve .
-
-# Using Python
-python3 -m http.server 8000
-
-# Using PHP
-python -m SimpleHTTPServer 8000
+# Using uv (Preferred)
+uv run python -m http.server 8000
 ```
 Open `http://localhost:8000/index.html` in a browser.
 
@@ -47,6 +41,7 @@ There is **no automated testing framework** (Jest, Mocha, etc.) installed in thi
 1. **Vanilla JS Only**: Do not introduce any frontend frameworks, virtual DOMs, or NPM packages. Stick to standard Browser APIs (`fetch`, `localStorage`, `document.getElementById`).
 2. **Single Source of Truth**: The core logic lives entirely in `app.js`. Maintain its organization by keeping sections clearly separated by header comments (`// ---- Section X ----`).
 3. **Configuration**: The app relies on a `TRIP` object defined in a `config.js` file (which is gitignored). Use `config.example.js` as the reference for the data structure.
+4. **KISS & Optimal Code**: Always write code that is optimal, simple, and straightforward (Keep It Simple, Stupid). Avoid over-engineering at all costs.
 
 ### Variables and Naming Conventions
 - **Module Globals**: Any variable intended to act as state across the entire `app.js` module must be prefixed with an underscore (e.g., `let _currentJourneys = [];`, `const _pendingFetches = new Map();`).
@@ -81,5 +76,6 @@ There is **no automated testing framework** (Jest, Mocha, etc.) installed in thi
 - Custom styles in `style.css` override Pico's default CSS variables (`--pico-*`). Stick to modifying or extending these variables rather than hardcoding colors or fonts, to ensure light/dark mode compatibility.
 
 ### Git & Commits
-- Follow a clear, descriptive commit message format.
+- **NEVER CREATE COMMITS**: Do not create git commits on behalf of the user. Always leave the changes unstaged or staged so the user can commit them manually.
+- If asked to draft a commit message, follow a clear, descriptive format.
 - Write commits in English, but note that the application interface and documentation are in **French**. All user-facing strings must be in French.
