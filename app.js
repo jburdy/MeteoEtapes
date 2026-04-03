@@ -579,7 +579,7 @@ function startCountdown(firstDateStr, leaveHouseTime) {
   function update() {
     const diff = tripStart - Date.now();
     if (diff <= 0) {
-      el.style.display = 'none';
+      el.remove(); // Retire complètement l'élément du DOM (y compris ses marges)
       return;
     }
     const totalSec = Math.floor(diff / 1000);
