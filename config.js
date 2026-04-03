@@ -6,7 +6,7 @@ var TRIP = {
   name: "Albanie 2026",
 
   apiKey: "758ca05cc0d3524dcadd318927bf3fb1",
-
+  leaveHouseTimeDepartureDay: "04:00",
   defaultDepartureTime: "08:00",
 
   stages: [

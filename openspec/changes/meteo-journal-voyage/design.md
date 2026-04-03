@@ -103,38 +103,92 @@ Un seul appel `onecall` par ville suffit pour couvrir tous ses jours dans la fen
 
 ---
 
-### D5 — Rendu : colonnes scrollables horizontalement
+### D5 — Rendu : tableau HTML scrollable horizontalement
+
+L'implémentation utilise un `<table>` (`.journey-table`) enveloppé dans un `.table-wrapper` avec `overflow-x: auto` plutôt qu'un layout flex de cartes indépendantes.
 
 ```
-┌──────────┐  ┌──────────┐  ┌──────────┐  ┌──────────┐
-│  6 avr   │  │  7 avr   │  │  8 avr   │  │  9 avr   │
-│  Paris   │  │ Paris→   │  │  Lyon    │  │Lyon→     │
-│ (départ) │  │   Lyon   │  │ (repos)  │  │ Marseille│
-└──────────┘  └──────────┘  └──────────┘  └──────────┘
-     ←──────────────── scroll horizontal ──────────────→
+┌──────────┬──────────────┬────────────┬─────────────┬──────────┬───────┬──────┬────┐
+│  Date    │  Étape       │  Matin     │  Après-midi │ Min/Max  │ Pluie │ Vent │ UV │
+├──────────┼──────────────┼────────────┼─────────────┼──────────┼───────┼──────┼────┤
+│ Mar 6/4  │ Paris        │ ☁ 14°      │ ⛅ 18°      │ 11/20°   │ 3mm  │→ 15  │ 3  │
+│ Mer 7/4  │ Paris → Lyon │ 🌧 12°(Prs)│ ⛅ 17°(Lyon)│ 10/19°   │ 0mm  │↙ 22  │ 5  │
+└──────────┴──────────────┴────────────┴─────────────┴──────────┴───────┴──────┴────┘
+         ←── scroll horizontal si largeur insuffisante ──→
 ```
 
-CSS : `display: flex; overflow-x: auto; gap: 1rem` sur le conteneur.  
-Chaque carte : `min-width: 280px; max-width: 320px`.  
-Sur mobile : une carte = pleine largeur, scroll vertical.
+CSS : `.table-wrapper { overflow-x: auto }`, `.journey-table { width: 100%; min-width: 480px }`.  
+Sur mobile (≤ 520px) : la colonne UV est masquée, les cellules sont compressées, le tableau reste horizontal mais plus lisible.
 
 **Alternatives considérées :**
-- Liste verticale → moins de sens pour une "timeline"
+- Flex de cartes indépendantes → initialement prévu, mais le tableau permet une meilleure lecture comparée des données colonne par colonne (vent, UV, pluie alignés)
 - Grid responsive → perd la notion de progression temporelle
+
+---
+
+### D6 — Style "journal de voyage" (inchangé)
+
+*(cf. ci-dessous)*
+
+---
+
+### D7 — Compte à rebours jusqu'au départ
+
+Un compte à rebours (`startCountdown`) est affiché sous l'en-tête avec la durée restante avant le premier jour du voyage (`stages[0].date`). Il se cache automatiquement dès que le voyage a commencé (`diff ≤ 0`). Affiché sous forme `Xj XXh XXm XXs`, style serif en dégradé bordeaux-terracotta.
+
+---
+
+### D8 — Légende de géocodage avec distances
+
+En bas de page, `renderGeoLegend` liste chaque étape du voyage avec :
+- le nom saisi dans `config.js` → le nom résolu par OWM
+- les coordonnées (lat, lon)
+- la distance orthodromique (Haversine) jusqu'à l'étape suivante, avec alertes couleur :
+  - neutre < 100 km, ambre 100–160 km, rouge ⚠ > 160 km
+
+Permet de détecter immédiatement un mauvais géocodage (ex: "Lyon" résolu aux États-Unis).
+
+---
+
+### D9 — Indicateur de vitesse de vent (seuils vélo)
+
+La cellule Vent est colorée selon la vitesse maximale sur la journée (unité affichée : km/h après conversion depuis m/s) :
+- `< 20 km/h` : neutre
+- `20–29 km/h` : ambre ("gênant")
+- `30–39 km/h` : orange ("difficile")
+- `≥ 40 km/h` : rouge ("dangereux")
+
+---
+
+### D10 — Atténuation des jours passés
+
+Les lignes dont la date est strictement antérieure à aujourd'hui reçoivent la classe `.row--past` : `opacity: 0.42` + `grayscale(0.35)`. Le hover remonte à `opacity: 0.60` pour permettre la lecture.
+
+---
+
+### D11 — "Mis à jour à HH:MM" : indicateur global dans l'en-tête
+
+Contrairement à l'intention initiale (per-carte), l'indicateur de fraîcheur est unique et placé dans l'en-tête de page (`#header-updated`). Il affiche le `fetchedAt` le plus récent parmi tous les fetches de la session. L'heure est toujours celle du fetch OWM original (depuis le cache), pas l'heure courante.
+
+---
+
+### D12 — Bouton "Actualiser" : non implémenté (dette)
+
+La fonction `clearWeatherCache()` est présente dans `app.js` (vide toutes les clés `weather_*` du localStorage, préserve `geocode_*`) mais aucun bouton UI ne l'appelle. La tâche 7.3 a été incorrectement cochée. Ce bouton reste à implémenter.
 
 ---
 
 ### D6 — Style "journal de voyage"
 
 - Fond général : blanc cassé / beige (`#faf7f2`)
-- Cartes : fond blanc, bord-radius 12px, ombre légère, bordure gauche colorée par type de journée
-  - Transit : bordeaux / terracotta
-  - Sur place : vert sauge
-  - Départ : bleu ardoise
+- Tableau : fond blanc, border-radius 10px, ombre légère, bordure gauche colorée par type sur la 1ère cellule de la ligne
+  - Transit : bordeaux / terracotta (`#8b3a3a`)
+  - Sur place : vert sauge (`#5c7a5e`)
+  - Départ : bleu ardoise (`#4a6580`)
 - Typographie : `Georgia` ou `Palatino` pour les dates (serif, "journal"), `system-ui` pour les données
 - Icônes météo : images OWM (`https://openweathermap.org/img/wn/{icon}@2x.png`)
-- Indicateur UV : barre colorée (vert→jaune→orange→rouge→violet)
-- Direction du vent : flèche SVG rotative
+- Indicateur UV : badge coloré inline (vert→jaune→orange→rouge→violet), voir D9 pour les seuils exacts
+- Direction du vent : flèche SVG rotative (pointe vers l'origine du vent)
 
 ## Risks / Trade-offs
 

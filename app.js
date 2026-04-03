@@ -558,14 +558,23 @@ function renderHeader(trip) {
 }
 
 /**
- * 6.2 Compte à rebours jusqu'au premier jour du voyage.
- * Se cache dès que le premier jour commence.
+ * 6.2 Compte à rebours jusqu'au moment de quitter la maison le jour du départ.
+ * @param {string} firstDateStr  — 'YYYY-MM-DD'
+ * @param {string} [leaveHouseTime]  — 'HH:MM', ex: "04:00" (défaut : "00:00")
+ * Se cache dès que ce moment est atteint.
  */
-function startCountdown(firstDateStr) {
+function startCountdown(firstDateStr, leaveHouseTime) {
   const el = document.getElementById('countdown');
   if (!el) return;
 
-  const tripStart = new Date(firstDateStr + 'T00:00:00');
+  const time = leaveHouseTime && /^\d{2}:\d{2}$/.test(leaveHouseTime) ? leaveHouseTime : '00:00';
+  const tripStart = new Date(firstDateStr + 'T' + time + ':00');
+
+  // Personnalise le label si une heure de départ de la maison est précisée
+  const labelEl = el.querySelector('.countdown-label');
+  if (labelEl && leaveHouseTime) {
+    labelEl.textContent = `Départ de la maison à ${time} dans`;
+  }
 
   function update() {
     const diff = tripStart - Date.now();
@@ -906,7 +915,7 @@ async function init() {
   _currentJourneys = journeys;
 
   renderHeader(trip);
-  startCountdown(trip.stages[0].date);
+  startCountdown(trip.stages[0].date, trip.leaveHouseTimeDepartureDay);
 
   // Construire la structure tableau
   const container = document.getElementById('cards-container');

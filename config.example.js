@@ -9,6 +9,11 @@ var TRIP = {
   // Votre clé API OpenWeatherMap (One Call 3.0)
   apiKey: "VOTRE_CLE_API_OWM_ICI",
 
+  // Heure à laquelle vous quittez la maison le jour du départ (format HH:MM).
+  // Utilisée pour le compte à rebours affiché en en-tête.
+  // Si absent, le compte à rebours cible minuit du premier jour.
+  leaveHouseTimeDepartureDay: "06:00",
+
   // Heure de départ par défaut pour les journées de transit
   // (utilisée si departureTime n'est pas précisé sur l'étape)
   defaultDepartureTime: "09:00",

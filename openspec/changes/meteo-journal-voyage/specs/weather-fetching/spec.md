@@ -37,8 +37,11 @@ Pour `onecall` daily, le système SHALL extraire :
 Pour `day_summary`, le système SHALL extraire :
 - `temperature.morning`, `temperature.afternoon`, `temperature.min`, `temperature.max`
 - `precipitation.total` (mm)
-- `wind.max.speed` (m/s), `wind.max.direction`
+- `wind.max.speed` (m/s), `wind.max.direction` (= `raw.wind.max.direction`)
 - UV : non disponible
+
+### Requirement: Conversion des unités de vent
+Le système SHALL convertir la vitesse du vent de m/s (format OWM) en km/h pour l'affichage (`Math.round(wind_speed * 3.6)`). Cette conversion s'applique aux deux endpoints (`onecall` et `day_summary`).
 
 #### Scenario: Champ rain absent dans onecall
 - **WHEN** le champ `daily[i].rain` est absent (pas de précipitation)

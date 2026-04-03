@@ -51,7 +51,7 @@
 
 - [x] 7.1 Écrire la fonction `init()` — point d'entrée : valide config, dérive journées, rend squelettes, lance les fetches en parallèle
 - [x] 7.2 Pour chaque journée, remplacer le squelette par la carte rendue dès que les données arrivent
-- [x] 7.3 Brancher le bouton "Actualiser" — vide le cache météo (pas le geocache) et rappelle `init()`
+- [ ] 7.3 Ajouter le bouton "Actualiser" dans l'en-tête et le brancher sur `clearWeatherCache()` + `init()` — ⚠️ `clearWeatherCache()` est implémentée mais le bouton UI est absent (tâche mal cochée)
 - [x] 7.4 Afficher l'heure de mise à jour ("Mis à jour à HH:MM") sur chaque carte
 - [x] 7.5 Afficher un message d'erreur et un bouton "Réessayer" si un fetch échoue
 
