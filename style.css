@@ -428,3 +428,100 @@ body {
   .header-inner { flex-direction: column; align-items: flex-start; }
   .header-right { width: 100%; }
 }
+
+/* -----------------------------------------------
+   Vent — couleurs selon intensité (vélo)
+   < 20 km/h : neutre
+   20-29     : gênant  (ambre)
+   30-39     : difficile (orange)
+   ≥ 40      : dangereux (rouge)
+   ----------------------------------------------- */
+.cell-wind.wind-level--moderate         { color: #a07800; }
+.cell-wind.wind-level--moderate svg     { color: #a07800; }
+.cell-wind.wind-level--high             { color: #c05800; font-weight: 600; }
+.cell-wind.wind-level--high svg         { color: #c05800; }
+.cell-wind.wind-level--danger           { color: #c0392b; font-weight: 700; }
+.cell-wind.wind-level--danger svg       { color: #c0392b; }
+
+/* -----------------------------------------------
+   Jours passés — grisés mais visibles
+   ----------------------------------------------- */
+.journey-table tbody tr.row--past {
+  opacity: 0.42;
+  filter: grayscale(0.35);
+}
+.journey-table tbody tr.row--past:hover {
+  opacity: 0.60;
+}
+
+/* -----------------------------------------------
+   Légende de géocodage (bas de page)
+   ----------------------------------------------- */
+.geo-legend {
+  margin-top: var(--space-md);
+  padding: var(--space-sm) var(--space-md);
+  font-size: 0.72rem;
+  color: var(--color-text-muted);
+}
+
+.geo-legend-title {
+  font-size: 0.68rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--color-text-muted);
+  margin-bottom: var(--space-sm);
+}
+
+/* Conteneur vertical des étapes */
+.geo-legend-stages {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.geo-legend-stage {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Ligne d'une étape : nom config → nom OWM résolu  coordonnées */
+.geo-legend-stage-row {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.geo-legend-input {
+  font-weight: 600;
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+}
+
+.geo-legend-arrow {
+  color: var(--color-border);
+  font-size: 0.65rem;
+}
+
+.geo-legend-resolved {
+  font-style: italic;
+  color: var(--color-text-muted);
+}
+
+.geo-legend-coords {
+  font-size: 0.65rem;
+  color: var(--color-border);
+  white-space: nowrap;
+}
+
+/* Distance entre deux étapes consécutives */
+.geo-legend-dist {
+  padding: 1px 0 1px 16px;
+  font-size: 0.68rem;
+  color: var(--color-text-muted);
+  line-height: 1.6;
+}
+
+.geo-legend-dist.geo-dist--warn   { color: #a07800; font-weight: 600; }
+.geo-legend-dist.geo-dist--danger { color: #c0392b; font-weight: 700; }

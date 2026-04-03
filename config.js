@@ -29,7 +29,7 @@ var TRIP = {
     },
     {
       date: "2026-04-09",
-      city: "Petran"
+      city: "Petran, AL"
     }
     ,
     {

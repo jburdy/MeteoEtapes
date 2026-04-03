@@ -240,6 +240,10 @@ function setOnecallCache(lat, lon, daily) {
 // Clé : cityName+date → Promise<normalizedData>
 const _pendingFetches = new Map();
 
+// Registre des villes résolues par OWM (nom config → { resolvedName, lat, lon })
+// Utilisé pour la légende de géocodage en bas de page.
+const _resolvedCities = new Map();
+
 /**
  * 5.1 Appelle /data/3.0/onecall et retourne le tableau daily[].
  * @param {number} lat
@@ -397,6 +401,9 @@ async function _doGetWeatherForCity(cityName, date, apiKey) {
   }
   const { lat, lon, resolvedName } = coords;
 
+  // Enregistrer pour la légende de géocodage
+  _resolvedCities.set(cityName, { resolvedName: resolvedName || cityName, lat, lon });
+
   // 2. Calculer l'horizon en jours
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -478,6 +485,7 @@ function renderWindArrow(deg) {
 
 /**
  * 6.7 / 6.8 Badge UV coloré selon l'échelle OMS. "UV N/A" si uvi null.
+ * Seuils : ≤2 vert, 3-5 jaune, 6 orange, 7-10 rouge, 11+ violet.
  */
 function renderUVBadge(uvi) {
   if (uvi === null || uvi === undefined) {
@@ -486,10 +494,10 @@ function renderUVBadge(uvi) {
   let cls, label;
   if (uvi <= 2)       { cls = 'low';       label = 'Faible'; }
   else if (uvi <= 5)  { cls = 'moderate';  label = 'Modéré'; }
-  else if (uvi <= 7)  { cls = 'high';      label = 'Élevé'; }
+  else if (uvi <= 6)  { cls = 'high';      label = 'Élevé'; }
   else if (uvi <= 10) { cls = 'very-high'; label = 'Très élevé'; }
   else                { cls = 'extreme';   label = 'Extrême'; }
-  return `<span class="uv-badge uv-badge--${cls}" title="UV ${uvi}">UV ${uvi} · ${label}</span>`;
+  return `<span class="uv-badge uv-badge--${cls}" title="UV ${uvi} — ${label}">UV ${uvi}</span>`;
 }
 
 /**
@@ -578,9 +586,10 @@ function renderTableHeader() {
  */
 function renderRowSkeleton(journey, index) {
   const typeClass = journey.type === 'sur-place' ? 'sur-place' : journey.type;
+  const pastClass = isPastDay(journey.date) ? ' row--past' : '';
   const sk = (w, h) =>
     `<span class="skeleton-cell" style="width:${w};height:${h};border-radius:4px"></span>`;
-  return `<tr class="row--${typeClass}" id="card-journey-${index}">
+  return `<tr class="row--${typeClass}${pastClass}" id="card-journey-${index}">
     <td>${sk('70px','12px')}</td>
     <td>${sk('100px','12px')}</td>
     <td>${sk('50px','18px')}</td>
@@ -602,6 +611,7 @@ function renderRowSkeleton(journey, index) {
  */
 function renderRow(journey, index, morningData, afternoonData) {
   const typeClass = journey.type === 'sur-place' ? 'sur-place' : journey.type;
+  const pastClass = isPastDay(journey.date) ? ' row--past' : '';
   const typeLabel = journeyTypeLabel(journey.type);
 
   // Date
@@ -657,13 +667,14 @@ function renderRow(journey, index, morningData, afternoonData) {
     const speeds = [morningData?.windSpeed, afternoonData?.windSpeed].filter(v => v != null);
     const maxSpeed = speeds.length ? Math.max(...speeds) : 0;
     const windDeg = (afternoonData || morningData).windDeg || 0;
-    windHtml = `<div class="cell-wind">${renderWindArrow(windDeg)} ${maxSpeed} km/h</div>`;
+    const wClass = windLevelClass(maxSpeed);
+    windHtml = `<div class="cell-wind${wClass ? ' ' + wClass : ''}">${renderWindArrow(windDeg)} ${maxSpeed} km/h</div>`;
   }
 
   // UV — valeur de la destination (plus représentative du milieu de journée)
   const uvHtml = renderUVBadge((afternoonData || morningData)?.uvi ?? null);
 
-  return `<tr class="row--${typeClass}" id="card-journey-${index}">
+  return `<tr class="row--${typeClass}${pastClass}" id="card-journey-${index}">
     <td class="cell-date">
       <div class="cell-date-day">${escHtml(capitalizeFirst(dayStr))}</div>
       <div class="cell-date-full">${escHtml(dateStr)}</div>
@@ -690,10 +701,11 @@ function renderRow(journey, index, morningData, afternoonData) {
  */
 function renderRowError(index, journey, error) {
   const typeClass = journey.type === 'sur-place' ? 'sur-place' : journey.type;
+  const pastClass = isPastDay(journey.date) ? ' row--past' : '';
   const location  = journey.type === 'transit' ? `${journey.from} → ${journey.to}` : journey.city;
   const dayStr    = formatDateFr(journey.date, { weekday: 'short' });
   const dateStr   = formatDateFr(journey.date, { day: 'numeric', month: 'short' });
-  return `<tr class="row--${typeClass}" id="card-journey-${index}">
+  return `<tr class="row--${typeClass}${pastClass}" id="card-journey-${index}">
     <td class="cell-date">
       <div class="cell-date-day">${escHtml(capitalizeFirst(dayStr))}</div>
       <div class="cell-date-full">${escHtml(dateStr)}</div>
@@ -723,6 +735,54 @@ function replaceRowElement(index, html) {
   if (retryBtn) {
     retryBtn.addEventListener('click', () => retryJourney(parseInt(retryBtn.dataset.index, 10)));
   }
+}
+
+/**
+ * Légende de géocodage — affichée en bas de page après tous les fetches.
+ * Affiche chaque étape dans l'ordre du voyage avec la distance orthodromique
+ * jusqu'à l'étape suivante, pour détecter immédiatement un mauvais géocodage.
+ * @param {Map} citiesMap  — _resolvedCities
+ * @param {Array} stages   — TRIP.stages (pour connaître l'ordre)
+ */
+function renderGeoLegend(citiesMap, stages) {
+  if (!citiesMap.size || !stages || !stages.length) return '';
+
+  const rows = stages.map((stage, i) => {
+    const info = citiesMap.get(stage.city) || { resolvedName: stage.city, lat: null, lon: null };
+    const isDifferent = info.resolvedName && info.resolvedName !== stage.city;
+    const coordStr = info.lat != null
+      ? `${info.lat.toFixed(3)}, ${info.lon.toFixed(3)}`
+      : '?';
+
+    // Distance vers l'étape suivante (si différente)
+    let distHtml = '';
+    if (i < stages.length - 1) {
+      const nextCity = stages[i + 1].city;
+      const nextInfo = citiesMap.get(nextCity);
+      if (info.lat != null && nextInfo && nextInfo.lat != null) {
+        const km = haversineKm(info.lat, info.lon, nextInfo.lat, nextInfo.lon);
+        const cls = distanceClass(km);
+        const sameCity = stage.city === nextCity;
+        if (!sameCity) {
+          const icon = km > 160 ? ' ⚠' : '';
+          distHtml = `<div class="geo-legend-dist${cls ? ' ' + cls : ''}">↕ ${km} km à vol d'oiseau${icon}</div>`;
+        }
+      }
+    }
+
+    return `<div class="geo-legend-stage">
+      <div class="geo-legend-stage-row">
+        <span class="geo-legend-input">${escHtml(stage.city)}</span>
+        ${isDifferent
+          ? `<span class="geo-legend-arrow">→</span><span class="geo-legend-resolved">${escHtml(info.resolvedName)}</span>`
+          : ''}
+        <span class="geo-legend-coords">${coordStr}</span>
+      </div>
+      ${distHtml}
+    </div>`;
+  }).join('');
+
+  return `<p class="geo-legend-title">Géocodage OWM</p><div class="geo-legend-stages">${rows}</div>`;
 }
 
 // ----------------------------------------------------------------
@@ -770,6 +830,7 @@ async function init() {
   if (!validateConfig(trip)) return;
 
   _currentTrip = trip;
+  _resolvedCities.clear();
   const journeys = deriveJourneys(trip.stages, trip.defaultDepartureTime);
   _currentJourneys = journeys;
 
@@ -785,7 +846,8 @@ async function init() {
           ${journeys.map((j, i) => renderRowSkeleton(j, i)).join('')}
         </tbody>
       </table>
-    </div>`;
+    </div>
+    <div id="geo-legend" class="geo-legend"></div>`;
 
   // Lancer tous les fetches en parallèle, remplacer chaque squelette au fil de l'eau
   let lastFetchedAt = null;
@@ -809,6 +871,10 @@ async function init() {
     const el = document.getElementById('header-updated');
     if (el) el.textContent = `Mis à jour à ${formatTime(lastFetchedAt)}`;
   }
+
+  // Légende de géocodage
+  const geoEl = document.getElementById('geo-legend');
+  if (geoEl) geoEl.innerHTML = renderGeoLegend(_resolvedCities, trip.stages);
 }
 
 // ----------------------------------------------------------------
@@ -827,6 +893,49 @@ function clearWeatherCache() {
 // ----------------------------------------------------------------
 // Utilitaires
 // ----------------------------------------------------------------
+
+/**
+ * Retourne une classe CSS selon la vitesse du vent (seuils vélo).
+ * < 20 km/h : rien  |  20-29 : gêne  |  30-39 : difficile  |  ≥ 40 : dangereux
+ */
+function windLevelClass(speed) {
+  if (speed >= 40) return 'wind-level--danger';
+  if (speed >= 30) return 'wind-level--high';
+  if (speed >= 20) return 'wind-level--moderate';
+  return '';
+}
+
+/**
+ * Retourne true si la date est strictement dans le passé (avant aujourd'hui).
+ */
+function isPastDay(dateStr) {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  return new Date(dateStr + 'T00:00:00') < today;
+}
+
+/**
+ * Distance orthodromique (Haversine) en km entre deux points GPS.
+ */
+function haversineKm(lat1, lon1, lat2, lon2) {
+  const R = 6371;
+  const toRad = x => x * Math.PI / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a = Math.sin(dLat / 2) ** 2 +
+            Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+  return Math.round(R * 2 * Math.asin(Math.sqrt(a)));
+}
+
+/**
+ * Classe CSS selon la distance (seuils pour détecter un géocodage aberrant à vélo).
+ * < 100 km : neutre | 100-160 km : ambre | > 160 km : rouge ⚠
+ */
+function distanceClass(km) {
+  if (km > 160) return 'geo-dist--danger';
+  if (km > 100) return 'geo-dist--warn';
+  return '';
+}
 
 function formatDateFr(dateStr, options) {
   const date = new Date(dateStr + 'T12:00:00');
