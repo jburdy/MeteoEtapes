@@ -573,7 +573,7 @@ function startCountdown(firstDateStr, leaveHouseTime) {
   // Personnalise le label si une heure de départ de la maison est précisée
   const labelEl = el.querySelector('.countdown-label');
   if (labelEl && leaveHouseTime) {
-    labelEl.textContent = `Départ de la maison à ${time} dans`;
+    labelEl.textContent = `Départ de la maison dans`;
   }
 
   function update() {
@@ -702,7 +702,7 @@ function renderRow(journey, index, morningData, afternoonData) {
     </td>
     <td class="cell-stage">
       <div class="cell-stage-location">${locationHtml}</div>
-      ${journey.type === 'transit' ? `<div class="cell-stage-deptime">Dép. ${escHtml(journey.departureTime)}</div>` : ''}
+      ${journey.type === 'transit' ? `<div class="cell-stage-deptime" style="font-size:0.75rem;color:var(--pico-muted-color)">Dép. ${escHtml(journey.departureTime)}</div>` : ''}
     </td>
     ${renderWeatherCell(morningData, 'morn', morningCityLabel, 'col-matin')}
     ${renderWeatherCell(afternoonData, 'day', afternoonCityLabel, 'col-apmidi')}
