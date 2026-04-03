@@ -881,14 +881,18 @@ function renderTableLegend() {
   <dl class="table-legend-grid">
 
     <dt>Matin</dt>
-    <dd>Icône météo et température de la matinée (<code>temp.morn</code> OWM).
-      Pour les jours de <span class="leg-type leg-type--transit">transit</span> :
-      données de la <strong>ville de départ</strong> — représente les conditions au moment où vous partez.</dd>
+    <dd>
+      État général du ciel et température moyenne attendue pour la <strong>matinée (environ 6h à 12h)</strong>.
+      <br>Pour les jours de <span class="leg-type leg-type--transit">transit</span> :
+      données de la <strong>ville de départ</strong> (représente l'ambiance lorsque vous quittez l'étape).
+    </dd>
 
     <dt>Après-midi</dt>
-    <dd>Icône météo et température de l'après-midi (<code>temp.day</code> OWM).
-      Pour les jours de <span class="leg-type leg-type--transit">transit</span> :
-      données de la <strong>ville d'arrivée</strong> — représente les conditions à destination.</dd>
+    <dd>
+      État général du ciel et température moyenne attendue pour le <strong>milieu de journée / après-midi (environ 12h à 18h)</strong>.
+      <br>Pour les jours de <span class="leg-type leg-type--transit">transit</span> :
+      données de la <strong>ville d'arrivée</strong> (représente l'ambiance à destination).
+    </dd>
 
     <dt>Min / Max</dt>
     <dd>Températures extrêmes sur la <strong>fenêtre de déplacement</strong> (ex: 9h–18h) si l'étape a lieu dans les 48h, sinon sur <strong>l'intégralité des 24 h</strong>.
