@@ -67,6 +67,13 @@
   .stage-row { grid-template-columns: 1fr 1fr; }
   .stage-actions { grid-column: 1 / -1; justify-content: flex-end; }
 }
+#import-box { margin-bottom: 2rem; }
+#import-box h2 { margin-bottom: 0.5rem; }
+#import-box .grid { grid-template-columns: 1fr auto; align-items: start; }
+#import-box input, #import-box button { margin-bottom: 0; }
+@media (max-width: 768px) {
+  #import-box .grid { grid-template-columns: 1fr; }
+}
 #trip-url { font-family: monospace; font-size: 0.8rem; }
 .copy-feedback { color: var(--pico-primary); font-weight: 600; }
 

@@ -10,7 +10,7 @@
 
 var TRIP = {
   // Nom affiché en en-tête de page
-  name: "Tour de Provence à vélo",
+  name: "Champvent → Genève → Annecy",
 
   // Heure à laquelle vous quittez la maison le jour du départ (format HH:MM).
   // Utilisée pour le compte à rebours affiché en en-tête.
@@ -34,18 +34,15 @@ var TRIP = {
   // Chaque étape = la ville où vous dormez ce soir-là (= un jour consécutif).
   stages: [
     // Première étape : jour de départ (affiché comme "Départ")
-    { city: "Marseille" },
+    { city: "Champvent,CH" },
 
     // Transit vers une nouvelle ville (departureTime optionnel)
-    { city: "Aix-en-Provence", departureTime: "08:30" },
+    { city: "Genève,CH", departureTime: "08:30" },
 
     // Même ville que la veille → journée "sur place"
-    { city: "Aix-en-Provence" },
+    { city: "Genève,CH" },
 
     // Code pays pour lever une ambiguïté géographique
-    { city: "Avignon,FR" },
-
-    // Pour sauter des jours, on peut fixer une date explicite ponctuellement
-    { date: "2026-04-25", city: "Nimes" }
+    { city: "Annecy,FR" }
   ]
 };

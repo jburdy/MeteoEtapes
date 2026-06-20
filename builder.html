@@ -16,10 +16,22 @@
       </div>
     </header>
 
+    <article id="import-box">
+      <h2>✎ Modifier un voyage existant</h2>
+      <p>Vous avez déjà un lien de voyage ? Collez-le ici pour le charger, puis modifiez-le.</p>
+      <div class="grid">
+        <input type="text" id="import-url" placeholder="Collez votre lien (https://…#trip=…)">
+        <button type="button" id="import-btn">Charger ce voyage</button>
+      </div>
+      <p id="import-feedback" class="copy-feedback" hidden></p>
+    </article>
+
+    <h2>Nouveau voyage</h2>
+
     <form id="trip-form">
       <div class="grid">
         <label>Nom du voyage
-          <input type="text" name="name" placeholder="Tour de Provence à vélo" required>
+          <input type="text" name="name" placeholder="Champvent → Genève → Annecy" required>
         </label>
         <label>Date de départ (1er jour)
           <input type="date" name="startDate" required>

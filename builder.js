@@ -17,7 +17,7 @@ function makeStageRow(stage) {
   const row = document.createElement('div');
   row.className = 'stage-row';
   row.innerHTML = `
-    <input class="stage-city" type="text" placeholder="Ville (ex. Aix-en-Provence,FR)" required>
+    <input class="stage-city" type="text" placeholder="Ville (ex. Genève,CH)" required>
     <input class="stage-date" type="date" title="Date (optionnel — sinon jour suivant)">
     <input class="stage-dep" type="time" title="Heure de départ (optionnel)">
     <input class="stage-arr" type="time" title="Heure d'arrivée (optionnel)">
@@ -121,6 +121,34 @@ $('#copy-url').addEventListener('click', async () => {
   const fb = $('#copy-feedback');
   fb.hidden = false;
   setTimeout(() => { fb.hidden = true; }, 2000);
+});
+
+// ---- Import : charger un voyage depuis un lien collé ----
+
+// Extrait l'objet TRIP d'une chaîne collée : URL complète, simple #trip=…,
+// ou directement le segment base64url. Renvoie null si rien d'exploitable.
+function tripFromPasted(text) {
+  if (!text) return null;
+  const trimmed = text.trim();
+  const m = trimmed.match(/[#&?]trip=([^&\s]+)/);
+  return decodeTrip(m ? m[1] : trimmed);
+}
+
+$('#import-btn').addEventListener('click', () => {
+  const fb = $('#import-feedback');
+  const trip = tripFromPasted($('#import-url').value);
+  if (!trip || !Array.isArray(trip.stages)) {
+    fb.textContent = 'Lien invalide ou illisible.';
+    fb.style.color = 'var(--pico-del-color)';
+    fb.hidden = false;
+    return;
+  }
+  fillForm(trip);
+  updateLink();
+  fb.textContent = 'Voyage chargé ✓';
+  fb.style.removeProperty('color');
+  fb.hidden = false;
+  $('#import-url').value = '';
 });
 
 // ---- Initialisation : pré-remplir depuis #trip= (mode « modifier ») ----
