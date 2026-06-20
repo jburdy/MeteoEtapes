@@ -1,13 +1,11 @@
 // config.example.js — Modèle de configuration pour MetJourVille
-// Copiez ce fichier en config.js et renseignez votre clé API et vos étapes de voyage.
+// Copiez ce fichier en config.js et renseignez vos étapes de voyage.
+// Les données météo proviennent d'Open-Meteo : aucune clé API n'est requise.
 // ⚠️  Ne commitez PAS config.js (il est dans .gitignore).
 
 var TRIP = {
   // Nom affiché en en-tête de page
   name: "Tour de Provence à vélo",
-
-  // Votre clé API OpenWeatherMap (One Call 3.0)
-  apiKey: "VOTRE_CLE_API_OWM_ICI",
 
   // Heure à laquelle vous quittez la maison le jour du départ (format HH:MM).
   // Utilisée pour le compte à rebours affiché en en-tête.

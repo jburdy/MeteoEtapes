@@ -26,17 +26,7 @@ function validateConfig(trip) {
         <h2>Configuration manquante</h2>
         <p>Le fichier <code>config.js</code> est introuvable ou mal formé.</p>
         <p>Copiez <code>config.example.js</code> en <code>config.js</code>,
-           renseignez votre clé API OWM et définissez vos étapes de voyage.</p>
-      </div>`;
-    return false;
-  }
-
-  if (!trip.apiKey || typeof trip.apiKey !== 'string' || trip.apiKey.trim() === '') {
-    app.innerHTML = `
-      <div class="config-error">
-        <h2>Clé API manquante</h2>
-        <p>Ajoutez votre clé OpenWeatherMap dans <code>config.js</code> :</p>
-        <p><code>apiKey: "votre_clé_ici"</code></p>
+           puis définissez vos étapes de voyage.</p>
       </div>`;
     return false;
   }
@@ -211,16 +201,16 @@ function weatherCacheKey(lat, lon, date) {
   return `weather_${latR}_${lonR}_${date}`;
 }
 
-// Clé du cache pour les données onecall (couvre 8 jours, stocké par lat/lon)
-function onecallCacheKey(lat, lon) {
+// Clé du cache pour les prévisions Open-Meteo (couvre 16 jours, stocké par lat/lon)
+function forecastCacheKey(lat, lon) {
   const latR = Math.round(lat * 1000) / 1000;
   const lonR = Math.round(lon * 1000) / 1000;
-  return `weather_onecall_${latR}_${lonR}`;
+  return `weather_forecast_${latR}_${lonR}`;
 }
 
-function getOnecallCache(lat, lon) {
+function getForecastCache(lat, lon) {
   try {
-    const key = onecallCacheKey(lat, lon);
+    const key = forecastCacheKey(lat, lon);
     const raw = localStorage.getItem(key);
     if (!raw) return null;
     return JSON.parse(raw);
@@ -229,9 +219,9 @@ function getOnecallCache(lat, lon) {
   }
 }
 
-function setOnecallCache(lat, lon, data) {
+function setForecastCache(lat, lon, data) {
   try {
-    const key = onecallCacheKey(lat, lon);
+    const key = forecastCacheKey(lat, lon);
     localStorage.setItem(key, JSON.stringify({ data, fetchedAt: Date.now() }));
   } catch (e) {}
 }
@@ -244,56 +234,134 @@ function setOnecallCache(lat, lon, data) {
 // Clé : cityName+date → Promise<normalizedData>
 const _pendingFetches = new Map();
 
-// Registre des villes résolues par OWM (nom config → { resolvedName, lat, lon })
+// Registre des villes résolues par Open-Meteo (nom config → { resolvedName, lat, lon })
 // Utilisé pour la légende de géocodage en bas de page.
 const _resolvedCities = new Map();
 
+// Correspondance code WMO (Open-Meteo) → icône OWM (CDN sans clé) + libellé FR.
+// Réf : https://open-meteo.com/en/docs (WMO Weather interpretation codes)
+const WMO_MAP = {
+  0:  ['01d', 'ciel dégagé'],
+  1:  ['02d', 'peu nuageux'],
+  2:  ['03d', 'partiellement nuageux'],
+  3:  ['04d', 'couvert'],
+  45: ['50d', 'brouillard'],
+  48: ['50d', 'brouillard givrant'],
+  51: ['09d', 'bruine légère'],
+  53: ['09d', 'bruine'],
+  55: ['09d', 'bruine dense'],
+  56: ['09d', 'bruine verglaçante'],
+  57: ['09d', 'bruine verglaçante dense'],
+  61: ['10d', 'pluie faible'],
+  63: ['10d', 'pluie'],
+  65: ['10d', 'forte pluie'],
+  66: ['13d', 'pluie verglaçante'],
+  67: ['13d', 'forte pluie verglaçante'],
+  71: ['13d', 'neige faible'],
+  73: ['13d', 'neige'],
+  75: ['13d', 'forte neige'],
+  77: ['13d', 'grains de neige'],
+  80: ['09d', 'averses faibles'],
+  81: ['09d', 'averses'],
+  82: ['09d', 'fortes averses'],
+  85: ['13d', 'averses de neige'],
+  86: ['13d', 'fortes averses de neige'],
+  95: ['11d', 'orage'],
+  96: ['11d', 'orage avec grêle'],
+  99: ['11d', 'orage avec forte grêle']
+};
+
 /**
- * 5.1 Appelle /data/3.0/onecall et retourne le tableau daily[].
- * @param {number} lat
- * @param {number} lon
- * @param {string} apiKey
- * @returns {Promise<Array>}
+ * Convertit un code météo WMO en { icon, description }.
+ * @param {number} code
+ * @returns {{ icon: string, description: string }}
  */
-async function fetchOnecall(lat, lon, apiKey) {
-  const url = `https://api.openweathermap.org/data/3.0/onecall` +
-    `?lat=${lat}&lon=${lon}` +
-    `&exclude=current,minutely,alerts` +
-    `&units=metric&lang=fr&appid=${apiKey}`;
-  const resp = await fetch(url);
-  if (!resp.ok) {
-    const body = await resp.text();
-    throw new Error(`OWM onecall HTTP ${resp.status}: ${body}`);
-  }
-  const json = await resp.json();
-  return { daily: json.daily || [], hourly: json.hourly || [] };
+function wmoToWeather(code) {
+  const e = WMO_MAP[code];
+  return e ? { icon: e[0], description: e[1] } : { icon: '01d', description: '' };
 }
 
 /**
- * 5.2 Appelle /data/3.0/onecall/day_summary et retourne les données normalisées.
- * Utilisé pour les horizons > 8 jours.
+ * 5.1 Appelle l'API Open-Meteo forecast (jusqu'à 16 jours) et structure la réponse.
  * @param {number} lat
  * @param {number} lon
- * @param {string} date  — 'YYYY-MM-DD'
- * @param {string} apiKey
- * @returns {Promise<object>} données brutes day_summary
+ * @returns {Promise<{ daily: Object<string, object>, hourly: Array<object> }>}
  */
-async function fetchDaySummary(lat, lon, date, apiKey) {
-  const url = `https://api.openweathermap.org/data/3.0/onecall/day_summary` +
-    `?lat=${lat}&lon=${lon}&date=${date}` +
-    `&units=metric&lang=fr&appid=${apiKey}`;
+async function fetchForecast(lat, lon) {
+  const url = `https://api.open-meteo.com/v1/forecast` +
+    `?latitude=${lat}&longitude=${lon}` +
+    `&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,` +
+    `windspeed_10m_max,winddirection_10m_dominant,uv_index_max,weathercode` +
+    `&hourly=temperature_2m,precipitation,precipitation_probability,windspeed_10m,` +
+    `winddirection_10m,uv_index,weathercode` +
+    `&timezone=auto&forecast_days=16`;
   const resp = await fetch(url);
   if (!resp.ok) {
     const body = await resp.text();
-    throw new Error(`OWM day_summary HTTP ${resp.status}: ${body}`);
+    throw new Error(`Open-Meteo HTTP ${resp.status}: ${body}`);
   }
-  return resp.json();
+  return parseForecast(await resp.json());
 }
 
 /**
- * 5.4 Normalise les données brutes en objet uniforme.
- * @param {object} raw
- * @param {'onecall' | 'day_summary'} source
+ * 5.2 Transforme la réponse colonnaire Open-Meteo en structures exploitables.
+ * @param {object} json
+ * @returns {{ daily: Object<string, object>, hourly: Array<object> }}
+ */
+function parseForecast(json) {
+  const d = json.daily || {};
+  const dTimes = d.time || [];
+  const daily = {};
+  dTimes.forEach((date, i) => {
+    daily[date] = {
+      tempMax:   d.temperature_2m_max?.[i],
+      tempMin:   d.temperature_2m_min?.[i],
+      precipSum: d.precipitation_sum?.[i],
+      popMax:    d.precipitation_probability_max?.[i],
+      windMax:   d.windspeed_10m_max?.[i],
+      windDir:   d.winddirection_10m_dominant?.[i],
+      uvMax:     d.uv_index_max?.[i],
+      code:      d.weathercode?.[i]
+    };
+  });
+
+  const h = json.hourly || {};
+  const hTimes = h.time || [];
+  const hourly = hTimes.map((t, i) => ({
+    date:    t.slice(0, 10),
+    hour:    parseInt(t.slice(11, 13), 10),
+    temp:    h.temperature_2m?.[i],
+    precip:  h.precipitation?.[i],
+    pop:     h.precipitation_probability?.[i],
+    wind:    h.windspeed_10m?.[i],
+    windDir: h.winddirection_10m?.[i],
+    uvi:     h.uv_index?.[i],
+    code:    h.weathercode?.[i]
+  }));
+
+  return { daily, hourly };
+}
+
+/**
+ * Température horaire la plus proche d'une heure cible.
+ * @param {Array<object>} hours  — heures du jour
+ * @param {number} target        — heure visée (0-23)
+ * @returns {number|null}
+ */
+function hourTemp(hours, target) {
+  if (!hours.length) return null;
+  const best = hours.reduce((b, h) =>
+    Math.abs(h.hour - target) < Math.abs(b.hour - target) ? h : b, hours[0]);
+  return best.temp != null ? Math.round(best.temp) : null;
+}
+
+/**
+ * 5.4 Normalise une journée Open-Meteo en objet uniforme.
+ * Les valeurs sont affinées sur la fenêtre de déplacement si des données
+ * horaires sont disponibles, sinon on retient les agrégats journaliers.
+ * @param {object} dayRec  — enregistrement journalier (daily[date])
+ * @param {Array<object>} hourly  — toutes les heures du forecast
+ * @param {{ date: string, departureTime?: string, arrivalTime?: string }} options
  * @returns {NormalizedWeather}
  *
  * NormalizedWeather = {
@@ -302,145 +370,125 @@ async function fetchDaySummary(lat, lon, date, apiKey) {
  *   uvi, icon, description, fetchedAt
  * }
  */
-function normalizeWeatherData(raw, source, options = {}) {
-  const { date, hourly = [], departureTime = '09:00', arrivalTime = '18:00' } = options;
+function normalizeWeatherData(dayRec, hourly, options = {}) {
+  const { date, departureTime = '09:00', arrivalTime = '18:00' } = options;
+  const dayHours = (hourly || []).filter(h => h.date === date);
 
-  if (source === 'onecall') {
-    // Par défaut on prend les valeurs de la journée entière
-    let tempMin = Math.round(raw.temp.min);
-    let tempMax = Math.round(raw.temp.max);
-    let rain = raw.rain != null ? Math.round(raw.rain * 10) / 10 : 0;
-    let rainPop = raw.pop != null ? raw.pop : 0;
-    let windSpeed = Math.round((raw.wind_speed || 0) * 3.6);
-    let windDeg = raw.wind_deg || 0;
-    let uvi = raw.uvi != null ? Math.round(raw.uvi) : null;
-    let description = raw.weather && raw.weather[0] ? raw.weather[0].description : '';
-    let icon = raw.weather && raw.weather[0] ? raw.weather[0].icon : '01d';
+  // Valeurs par défaut : agrégats de la journée entière
+  let tempMin = dayRec.tempMin != null ? Math.round(dayRec.tempMin) : null;
+  let tempMax = dayRec.tempMax != null ? Math.round(dayRec.tempMax) : null;
+  let rain = dayRec.precipSum != null ? Math.round(dayRec.precipSum * 10) / 10 : 0;
+  let rainPop = dayRec.popMax != null ? dayRec.popMax / 100 : 0;
+  let windSpeed = dayRec.windMax != null ? Math.round(dayRec.windMax) : 0;
+  let windDeg = dayRec.windDir || 0;
+  let uvi = dayRec.uvMax != null ? Math.round(dayRec.uvMax) : null;
+  const wmo = wmoToWeather(dayRec.code);
+  let icon = wmo.icon;
+  let description = wmo.description;
 
-    // Si on a des données horaires pour ce jour précis, on affine avec la fenêtre de déplacement
-    if (hourly && hourly.length > 0 && date) {
-      const depDate = new Date(`${date}T${departureTime}:00`);
-      const arrDate = new Date(`${date}T${arrivalTime}:00`);
-      const depTs = Math.floor(depDate.getTime() / 1000);
-      const arrTs = Math.floor(arrDate.getTime() / 1000);
+  // Températures matin (~8h) et après-midi (~14h)
+  const tempMorn = hourTemp(dayHours, 8);
+  const tempDay = hourTemp(dayHours, 14);
 
-      // On filtre les heures qui sont dans ou autour de la fenêtre
-      const windowHourly = hourly.filter(h => h.dt >= depTs && h.dt <= arrTs);
-      
-      if (windowHourly.length > 0) {
-        // Rafraîchissement des valeurs max/min sur la fenêtre
-        tempMin = Math.round(Math.min(...windowHourly.map(h => h.temp)));
-        tempMax = Math.round(Math.max(...windowHourly.map(h => h.temp)));
-        
-        // Cumul de pluie sur la fenêtre
-        rain = windowHourly.reduce((acc, h) => acc + (h.rain ? (h.rain['1h'] || 0) : 0), 0);
-        rain = Math.round(rain * 10) / 10;
-        
-        // Vent maximum sur la fenêtre
-        const maxWindHour = windowHourly.reduce((maxH, h) => (h.wind_speed > (maxH.wind_speed || 0)) ? h : maxH, windowHourly[0]);
-        windSpeed = Math.round((maxWindHour.wind_speed || 0) * 3.6);
-        windDeg = maxWindHour.wind_deg || 0;
-        
-        // UV maximum sur la fenêtre
-        const maxUv = Math.max(...windowHourly.map(h => h.uvi || 0));
-        uvi = maxUv != null ? Math.round(maxUv) : uvi;
+  // Affinage sur la fenêtre de déplacement (départ → arrivée)
+  const depH = parseInt(departureTime.slice(0, 2), 10);
+  const arrH = parseInt(arrivalTime.slice(0, 2), 10);
+  const win = dayHours.filter(h => h.hour >= depH && h.hour <= arrH);
 
-        // La probabilité de pluie max sur la fenêtre
-        const maxPop = Math.max(...windowHourly.map(h => h.pop || 0));
-        rainPop = maxPop;
+  if (win.length > 0) {
+    tempMin = Math.round(Math.min(...win.map(h => h.temp)));
+    tempMax = Math.round(Math.max(...win.map(h => h.temp)));
 
-        // On peut même prendre l'icône/description du moment où il pleut/vent le plus, ou le midi
-        const midH = windowHourly[Math.floor(windowHourly.length / 2)];
-        if (midH && midH.weather && midH.weather[0]) {
-          description = midH.weather[0].description;
-          icon = midH.weather[0].icon;
-        }
-      }
+    rain = Math.round(win.reduce((acc, h) => acc + (h.precip || 0), 0) * 10) / 10;
+
+    const maxWindHour = win.reduce((maxH, h) =>
+      (h.wind || 0) > (maxH.wind || 0) ? h : maxH, win[0]);
+    windSpeed = Math.round(maxWindHour.wind || 0);
+    windDeg = maxWindHour.windDir || 0;
+
+    uvi = Math.round(Math.max(...win.map(h => h.uvi || 0)));
+    rainPop = Math.max(...win.map(h => h.pop || 0)) / 100;
+
+    const midH = win[Math.floor(win.length / 2)];
+    if (midH) {
+      const w = wmoToWeather(midH.code);
+      description = w.description;
+      icon = w.icon;
     }
-
-    return {
-      tempMorn:    Math.round(raw.temp.morn),
-      tempDay:     Math.round(raw.temp.day),
-      tempMin,
-      tempMax,
-      rain,
-      rainPop,
-      windSpeed,
-      windDeg,
-      uvi,
-      icon,
-      description,
-      fetchedAt:   null  // sera défini par le cache
-    };
-  } else {
-    // source === 'day_summary'
-    const temp = raw.temperature || {};
-    const wind = (raw.wind && raw.wind.max) || {};
-    const precip = raw.precipitation || {};
-    return {
-      tempMorn:    temp.morning != null ? Math.round(temp.morning) : null,
-      tempDay:     temp.afternoon != null ? Math.round(temp.afternoon) : null,
-      tempMin:     temp.min != null ? Math.round(temp.min) : null,
-      tempMax:     temp.max != null ? Math.round(temp.max) : null,
-      rain:        precip.total != null ? Math.round(precip.total * 10) / 10 : 0,
-      rainPop:     null,  // non disponible dans day_summary
-      windSpeed:   wind.speed != null ? Math.round(wind.speed * 3.6) : 0,
-      windDeg:     wind.direction != null ? wind.direction : 0,
-      uvi:         null,  // 6.8 : non disponible dans day_summary
-      icon:        null,
-      description: '',
-      fetchedAt:   null
-    };
   }
+
+  return {
+    tempMorn,
+    tempDay,
+    tempMin,
+    tempMax,
+    rain,
+    rainPop,
+    windSpeed,
+    windDeg,
+    uvi,
+    icon,
+    description,
+    fetchedAt: null  // sera défini par le cache
+  };
 }
 
 /**
- * 4.1 Géocode une ville via l'API OWM Geocoding.
+ * 4.1 Géocode une ville via l'API Open-Meteo Geocoding.
+ * Le format "Ville, FR" est accepté : le code pays sert à filtrer les résultats.
  * @param {string} cityName
- * @param {string} apiKey
- * @returns {Promise<{ lat: number, lon: number }>}
+ * @returns {Promise<{ lat: number, lon: number, resolvedName: string }>}
  */
-async function geocodeCity(cityName, apiKey) {
-  const url = `https://api.openweathermap.org/geo/1.0/direct` +
-    `?q=${encodeURIComponent(cityName)}&limit=1&appid=${apiKey}`;
+async function geocodeCity(cityName) {
+  const parts = cityName.split(',').map(s => s.trim());
+  const name = parts[0];
+  const countryCode = parts[1] ? parts[1].toUpperCase() : null;
+
+  const url = `https://geocoding-api.open-meteo.com/v1/search` +
+    `?name=${encodeURIComponent(name)}&count=10&language=fr&format=json`;
   const resp = await fetch(url);
   if (!resp.ok) {
     throw new Error(`Geocoding HTTP ${resp.status}`);
   }
   const json = await resp.json();
-  if (!json || json.length === 0) {
+  const results = json.results || [];
+  if (results.length === 0) {
     throw new Error(`Ville introuvable : ${cityName}`);
   }
-  const result = json[0];
-  // Construire un nom affiché complet pour vérification : "Lyon, Auvergne-Rhône-Alpes, FR"
-  const parts = [result.name];
-  if (result.state) parts.push(result.state);
-  if (result.country) parts.push(result.country);
+  const match = countryCode
+    ? (results.find(r => r.country_code === countryCode) || results[0])
+    : results[0];
+
+  // Nom affiché complet pour vérification : "Roanne, Rhône-Alpes, FR"
+  const nameParts = [match.name];
+  if (match.admin1) nameParts.push(match.admin1);
+  if (match.country_code) nameParts.push(match.country_code);
   return {
-    lat: result.lat,
-    lon: result.lon,
-    resolvedName: parts.join(', ')
+    lat: match.latitude,
+    lon: match.longitude,
+    resolvedName: nameParts.join(', ')
   };
 }
 
 /**
  * 5.3 Orchestre géocodage + cache + fetch pour obtenir la météo d'une ville
- * à une date donnée. Sélectionne onecall (≤8j) ou day_summary (>8j).
+ * à une date donnée (Open-Meteo couvre jusqu'à 16 jours en un seul appel).
  * 5.5 La déduplication est assurée par le cache + pendingFetches.
  *
  * @param {string} cityName
  * @param {string} date      — 'YYYY-MM-DD'
- * @param {string} apiKey
+ * @param {string} [departureTime]
+ * @param {string} [arrivalTime]
  * @returns {Promise<NormalizedWeather>}
  */
-async function getWeatherForCity(cityName, date, apiKey, departureTime = '09:00', arrivalTime = '18:00') {
+async function getWeatherForCity(cityName, date, departureTime = '09:00', arrivalTime = '18:00') {
   // Clé pour le cache de fetches en cours (dédup concurrent)
   const pendingKey = `${cityName}||${date}||${departureTime}||${arrivalTime}`;
   if (_pendingFetches.has(pendingKey)) {
     return _pendingFetches.get(pendingKey);
   }
 
-  const promise = _doGetWeatherForCity(cityName, date, apiKey, departureTime, arrivalTime);
+  const promise = _doGetWeatherForCity(cityName, date, departureTime, arrivalTime);
   _pendingFetches.set(pendingKey, promise);
   try {
     const result = await promise;
@@ -450,11 +498,11 @@ async function getWeatherForCity(cityName, date, apiKey, departureTime = '09:00'
   }
 }
 
-async function _doGetWeatherForCity(cityName, date, apiKey, departureTime, arrivalTime) {
+async function _doGetWeatherForCity(cityName, date, departureTime, arrivalTime) {
   // 1. Géocodage (avec cache)
   let coords = getCachedGeocode(cityName);
   if (!coords) {
-    coords = await geocodeCity(cityName, apiKey);
+    coords = await geocodeCity(cityName);
     setCachedGeocode(cityName, coords);
   }
   const { lat, lon, resolvedName } = coords;
@@ -462,71 +510,39 @@ async function _doGetWeatherForCity(cityName, date, apiKey, departureTime, arriv
   // Enregistrer pour la légende de géocodage
   _resolvedCities.set(cityName, { resolvedName: resolvedName || cityName, lat, lon });
 
-  // 2. Calculer l'horizon en jours
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const targetDate = new Date(date + 'T00:00:00');
-  const daysAhead = Math.round((targetDate - today) / 86400000);
-
-  // 3. Vérifier le cache météo par date
+  // 2. Vérifier le cache météo par date
   const cacheDateStr = `${date}_${departureTime}_${arrivalTime}`;
   const cached = getWeatherCache(lat, lon, cacheDateStr);
   if (cached && isCacheValid(cached)) {
-    // Données fraîches en cache
     const normalized = cached.data;
     normalized.fetchedAt = cached.fetchedAt;
     normalized.resolvedName = resolvedName || cityName;
     return normalized;
   }
 
-  let normalized;
-  let fetchedAt = Date.now(); // sera affiné selon la source réelle
-
-  if (daysAhead <= 8) {
-    // === Endpoint onecall (≤8j) ===
-    // Le cache onecall couvre toute la fenêtre de 8j pour cette ville
-    let onecallEntry = getOnecallCache(lat, lon);
-    let daily;
-    let hourly = [];
-    if (onecallEntry && isCacheValid(onecallEntry)) {
-      daily = (onecallEntry.data && onecallEntry.data.daily) || onecallEntry.daily || [];
-      hourly = (onecallEntry.data && onecallEntry.data.hourly) || [];
-      fetchedAt = onecallEntry.fetchedAt; // heure du vrai appel OWM
-    } else {
-      const onecallData = await fetchOnecall(lat, lon, apiKey);
-      daily = onecallData.daily || [];
-      hourly = onecallData.hourly || [];
-      setOnecallCache(lat, lon, { daily, hourly });
-      // fetchedAt = Date.now() (déjà initialisé)
-    }
-    // Trouver l'entrée daily correspondant à la date cible
-    const targetTs = targetDate.getTime() / 1000; // Unix timestamp (UTC midnight)
-    let dayEntry = daily.find(d => {
-      const entryDate = new Date(d.dt * 1000);
-      return entryDate.toISOString().slice(0, 10) === date;
-    });
-    if (!dayEntry && daily.length > 0) {
-      // Fallback : prendre l'entrée la plus proche
-      dayEntry = daily.reduce((closest, d) =>
-        Math.abs(d.dt - targetTs) < Math.abs(closest.dt - targetTs) ? d : closest
-      );
-    }
-    if (!dayEntry) {
-      throw new Error(`Pas de données onecall pour le ${date} à ${cityName}`);
-    }
-    normalized = normalizeWeatherData(dayEntry, 'onecall', {
-      date, hourly, departureTime, arrivalTime
-    });
-
+  // 3. Récupérer le forecast (cache de 16 jours par ville)
+  let forecastEntry = getForecastCache(lat, lon);
+  let forecast;
+  let fetchedAt;
+  if (forecastEntry && isCacheValid(forecastEntry)) {
+    forecast = forecastEntry.data;
+    fetchedAt = forecastEntry.fetchedAt;
   } else {
-    // === Endpoint day_summary (>8j) ===
-    const rawDaySummary = await fetchDaySummary(lat, lon, date, apiKey);
-    normalized = normalizeWeatherData(rawDaySummary, 'day_summary', { date, departureTime, arrivalTime });
-    // fetchedAt = Date.now() (déjà initialisé)
+    forecast = await fetchForecast(lat, lon);
+    setForecastCache(lat, lon, forecast);
+    fetchedAt = Date.now();
   }
+
+  const dayRec = forecast.daily[date];
+  if (!dayRec) {
+    throw new Error(`Pas de prévision pour le ${date} à ${cityName}`);
+  }
+  const normalized = normalizeWeatherData(dayRec, forecast.hourly, {
+    date, departureTime, arrivalTime
+  });
   normalized.fetchedAt = fetchedAt;
   normalized.resolvedName = resolvedName || cityName;
-  
+
   // Inclure les heures de départ et arrivée dans la clé de cache
   setWeatherCache(lat, lon, cacheDateStr, normalized);
 
@@ -867,7 +883,7 @@ function renderGeoLegend(citiesMap, stages) {
   }).join('');
 
   return `<article class="geo-legend">
-    <header><strong>Géocodage OWM</strong></header>
+    <header><strong>Géocodage Open-Meteo</strong></header>
     <div class="geo-legend-stages">${rows}</div>
   </article>`;
 }
@@ -900,11 +916,10 @@ function renderTableLegend() {
       minimum et maximum <strong>globaux entre les deux villes</strong>.</dd>
 
     <dt>Pluie</dt>
-    <dd>Cumul de précipitations et probabilité de pluie (<strong>%</strong>) pendant le <strong>trajet</strong> (48h) ou sur 24h.
+    <dd>Cumul de précipitations et probabilité de pluie (<strong>%</strong>) sur la <strong>fenêtre de déplacement</strong>.
       Pour les jours de <span class="leg-type leg-type--transit">transit</span> :
       valeurs de la <strong>ville d'arrivée</strong>.
-      "Pas de pluie" = 0 mm <em>et</em> probabilité &lt; 5 %.
-      La probabilité n'est pas disponible pour les étapes à plus de 8 jours.</dd>
+      "Pas de pluie" = 0 mm <em>et</em> probabilité &lt; 5 %.</dd>
 
     <dt>Vent</dt>
     <dd>Vitesse <strong>maximale</strong> du vent pendant la <strong>fenêtre de déplacement</strong> (si &le; 48h) ou sur 24h (si &gt; 48h) + direction.
@@ -918,7 +933,6 @@ function renderTableLegend() {
 
     <dt>UV</dt>
     <dd>Indice UV au pic de la journée.
-      <strong>N/A</strong> pour les étapes à plus de 8 jours (l'endpoint <code>day_summary</code> ne fournit pas l'UV).
       <span class="leg-uv-scale">
         <span class="uv-badge uv-badge--low">1–2</span>
         <span class="uv-badge uv-badge--moderate">3–5</span>
@@ -936,7 +950,7 @@ function renderTableLegend() {
 
   </dl>
   <footer>
-    <small>Les valeurs horaires sont calculées sur la durée du trajet (ex: 9h–18h) pour les 48 premières heures. Au-delà, les données englobent toute la journée/nuit. Pour les étapes à plus de 8 jours, OWM utilise l'endpoint <code>day_summary</code> : pas d'UV, pas de probabilité, ni d'icône. Cache d'1 heure.</small>
+    <small>Les valeurs horaires sont calculées sur la fenêtre de déplacement (ex: 9h–18h). Données fournies par Open-Meteo (prévisions jusqu'à 16 jours). Cache d'1 heure.</small>
   </footer>
 </article>`;
 }
@@ -953,7 +967,7 @@ async function retryJourney(index) {
   const journey = _currentJourneys[index];
   replaceRowElement(index, renderRowSkeleton(journey, index));
   try {
-    const { html } = await fetchAndRenderJourney(journey, index, _currentTrip.apiKey);
+    const { html } = await fetchAndRenderJourney(journey, index);
     replaceRowElement(index, html);
   } catch (err) {
     replaceRowElement(index, renderRowError(index, journey, err));
@@ -964,18 +978,18 @@ async function retryJourney(index) {
  * Fetch + rendu pour une journée.
  * Retourne { html, fetchedAt } — fetchedAt est le timestamp réel des données météo.
  */
-async function fetchAndRenderJourney(journey, index, apiKey) {
+async function fetchAndRenderJourney(journey, index) {
   const { departureTime, arrivalTime } = journey;
 
   if (journey.type === 'transit') {
     const [morningData, afternoonData] = await Promise.all([
-      getWeatherForCity(journey.from, journey.date, apiKey, departureTime, arrivalTime),
-      getWeatherForCity(journey.to,   journey.date, apiKey, departureTime, arrivalTime)
+      getWeatherForCity(journey.from, journey.date, departureTime, arrivalTime),
+      getWeatherForCity(journey.to,   journey.date, departureTime, arrivalTime)
     ]);
     const fetchedAt = Math.max(morningData.fetchedAt || 0, afternoonData.fetchedAt || 0) || Date.now();
     return { html: renderRow(journey, index, morningData, afternoonData), fetchedAt };
   } else {
-    const weatherData = await getWeatherForCity(journey.city, journey.date, apiKey, departureTime, arrivalTime);
+    const weatherData = await getWeatherForCity(journey.city, journey.date, departureTime, arrivalTime);
     return { html: renderRow(journey, index, weatherData, weatherData), fetchedAt: weatherData.fetchedAt || Date.now() };
   }
 }
@@ -1012,7 +1026,7 @@ async function init() {
   // Lancer tous les fetches en parallèle, remplacer chaque squelette au fil de l'eau
   let lastFetchedAt = null;
   const fetchPromises = journeys.map((journey, index) =>
-    fetchAndRenderJourney(journey, index, trip.apiKey)
+    fetchAndRenderJourney(journey, index)
       .then(({ html, fetchedAt }) => {
         replaceRowElement(index, html);
         // Conserver le fetchedAt le plus ancien (données les plus fraîches = le plus récent)
