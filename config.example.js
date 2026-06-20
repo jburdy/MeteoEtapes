@@ -19,39 +19,28 @@ var TRIP = {
   // Heure d'arrivée par défaut (utilisée pour filtrer la météo sur la journée)
   defaultArrivalTime: "18:00",
 
-  // Liste ordonnée des étapes du voyage
-  // Chaque étape = la ville où vous dormez ce soir-là
+  // Date du premier jour du voyage (format AAAA-MM-JJ).
+  // Les étapes suivantes prennent automatiquement les jours suivants (J+0, J+1, …),
+  // inutile donc de répéter une date sur chaque étape.
+  // (Une étape peut tout de même fixer sa propre "date" pour surcharger ce calcul.)
+  startDate: "2026-04-10",
+
+  // Liste ordonnée des étapes du voyage.
+  // Chaque étape = la ville où vous dormez ce soir-là (= un jour consécutif).
   stages: [
     // Première étape : jour de départ (affiché comme "Départ")
-    {
-      date: "2026-04-10",
-      city: "Marseille"
-      // departureTime non requis pour le premier jour
-    },
+    { city: "Marseille" },
 
-    // Transit vers une nouvelle ville
-    {
-      date: "2026-04-11",
-      city: "Aix-en-Provence",
-      departureTime: "08:30" // optionnel, remplace defaultDepartureTime
-    },
+    // Transit vers une nouvelle ville (departureTime optionnel)
+    { city: "Aix-en-Provence", departureTime: "08:30" },
 
     // Même ville que la veille → journée "sur place"
-    {
-      date: "2026-04-12",
-      city: "Aix-en-Provence"
-    },
+    { city: "Aix-en-Provence" },
 
-    // Transit avec code pays pour lever une ambiguïté géographique
-    {
-      date: "2026-04-13",
-      city: "Avignon,FR"
-    },
+    // Code pays pour lever une ambiguïté géographique
+    { city: "Avignon,FR" },
 
-    // Étape au-delà de J+8 : UV non disponible, données via day_summary
-    {
-      date: "2026-04-25",
-      city: "Nimes"
-    }
+    // Pour sauter des jours, on peut fixer une date explicite ponctuellement
+    { date: "2026-04-25", city: "Nimes" }
   ]
 };

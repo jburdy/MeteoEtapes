@@ -8,26 +8,14 @@ var TRIP = {
   leaveHouseTimeDepartureDay: "09:00",
   defaultDepartureTime: "08:00",
 
+  // Date du premier jour. Chaque étape prend ensuite le jour suivant (J+0, J+1, …).
+  startDate: "2026-07-03",
+
   stages: [
-    {
-      date: "2026-06-26",
-      city: "Roanne, FR"
-    },
-    {
-      date: "2026-06-27",
-      city: "Clermont-Ferrand, FR"
-    },
-    {
-      date: "2026-06-28",
-      city: "Clermont-Ferrand, FR"
-    },
-    {
-      date: "2026-06-29",
-      city: "Clermont-Ferrand, FR"
-    },
-    {
-      date: "2026-06-30",
-      city: "Les Rousses, FR"
-    }
+    { city: "Roanne, FR" },            // vendredi (départ de Champvent)
+    { city: "Clermont-Ferrand, FR" },  // samedi
+    { city: "Clermont-Ferrand, FR" },  // dimanche
+    { city: "Clermont-Ferrand, FR" },  // lundi
+    { city: "Les Rousses, FR" }        // mardi
   ]
 };

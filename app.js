@@ -40,6 +40,21 @@ function validateConfig(trip) {
     return false;
   }
 
+  // Les dates peuvent être dérivées de startDate (J+0, J+1, …) ou fixées par étape.
+  const dateRe = /^\d{4}-\d{2}-\d{2}$/;
+  const hasStartDate = typeof trip.startDate === 'string' && dateRe.test(trip.startDate);
+  const everyStageHasDate = trip.stages.every(s => dateRe.test(s.date || ''));
+  if (!hasStartDate && !everyStageHasDate) {
+    app.innerHTML = `
+      <div class="config-error">
+        <h2>Date de départ manquante</h2>
+        <p>Ajoutez <code>startDate: "AAAA-MM-JJ"</code> dans <code>config.js</code>
+           (les étapes prendront alors les jours suivants automatiquement),
+           ou renseignez une <code>date</code> sur chaque étape.</p>
+      </div>`;
+    return false;
+  }
+
   return true;
 }
 
@@ -58,17 +73,22 @@ function validateConfig(trip) {
  *   departureTime?: string
  * }
  */
-function deriveJourneys(stages, defaultDepartureTime, defaultArrivalTime) {
+function deriveJourneys(stages, defaultDepartureTime, defaultArrivalTime, startDate) {
   const depTime = defaultDepartureTime || '09:00';
   const arrTime = defaultArrivalTime || '18:00';
   const journeys = [];
 
+  // Date de l'étape : explicite (stage.date) sinon dérivée de startDate + index
+  const dateFor = (stage, i) =>
+    stage.date || (startDate ? addDays(startDate, i) : null);
+
   stages.forEach((stage, i) => {
+    const date = dateFor(stage, i);
     if (i === 0) {
       // Première étape → Journée Départ (assimilée à sur-place)
       journeys.push({
         type: 'depart',
-        date: stage.date,
+        date,
         city: stage.city,
         departureTime: stage.departureTime || depTime,
         arrivalTime: stage.arrivalTime || arrTime
@@ -77,7 +97,7 @@ function deriveJourneys(stages, defaultDepartureTime, defaultArrivalTime) {
       // Même ville que la veille → Sur place
       journeys.push({
         type: 'sur-place',
-        date: stage.date,
+        date,
         city: stage.city,
         departureTime: stage.departureTime || depTime,
         arrivalTime: stage.arrivalTime || arrTime
@@ -86,7 +106,7 @@ function deriveJourneys(stages, defaultDepartureTime, defaultArrivalTime) {
       // Ville différente → Transit
       journeys.push({
         type: 'transit',
-        date: stage.date,
+        date,
         from: stages[i - 1].city,
         to: stage.city,
         departureTime: stage.departureTime || depTime,
@@ -618,12 +638,11 @@ function renderWeatherCell(data, slot, cityLabel, tdClass) {
  * 6.1 Rend l'en-tête de page.
  * Inclut #header-updated pour afficher l'heure de mise à jour globale.
  */
-function renderHeader(trip) {
+function renderHeader(trip, journeys) {
   const header = document.getElementById('page-header');
   if (!header) return;
-  const stages = trip.stages;
-  const firstDate = formatDateFr(stages[0].date, { dateStyle: 'long' });
-  const lastDate  = formatDateFr(stages[stages.length - 1].date, { dateStyle: 'long' });
+  const firstDate = formatDateFr(journeys[0].date, { dateStyle: 'long' });
+  const lastDate  = formatDateFr(journeys[journeys.length - 1].date, { dateStyle: 'long' });
   header.innerHTML = `
     <div class="header-inner">
       <div class="header-left">
@@ -1003,11 +1022,11 @@ async function init() {
 
   _currentTrip = trip;
   _resolvedCities.clear();
-  const journeys = deriveJourneys(trip.stages, trip.defaultDepartureTime, trip.defaultArrivalTime);
+  const journeys = deriveJourneys(trip.stages, trip.defaultDepartureTime, trip.defaultArrivalTime, trip.startDate);
   _currentJourneys = journeys;
 
-  renderHeader(trip);
-  startCountdown(trip.stages[0].date, trip.leaveHouseTimeDepartureDay);
+  renderHeader(trip, journeys);
+  startCountdown(journeys[0].date, trip.leaveHouseTimeDepartureDay);
 
   // Construire la structure tableau
   const container = document.getElementById('cards-container');
@@ -1109,6 +1128,17 @@ function distanceClass(km) {
   if (km > 160) return 'geo-dist--danger';
   if (km > 100) return 'geo-dist--warn';
   return '';
+}
+
+/**
+ * Ajoute n jours à une date 'YYYY-MM-DD' et retourne une date 'YYYY-MM-DD'.
+ * Midi local pour éviter tout décalage de jour lié au fuseau / heure d'été.
+ */
+function addDays(dateStr, n) {
+  const d = new Date(dateStr + 'T12:00:00');
+  d.setDate(d.getDate() + n);
+  const pad = x => String(x).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
 function formatDateFr(dateStr, options) {
