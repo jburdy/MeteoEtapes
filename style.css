@@ -20,6 +20,11 @@
   --uv-high: #ff8c00;
   --uv-very-high: #e53935;
   --uv-extreme: #9c27b0;
+
+  /* Alertes (vent vélo + distance géocodage), partagées CSS + légende JS */
+  --alert-warn: #a07800;   /* gênant / distance ambre */
+  --alert-high: #c05800;   /* difficile */
+  --alert-danger: #c0392b; /* dangereux / distance rouge */
 }
 
 /* En-tête */
@@ -124,24 +129,23 @@ tbody tr.row--past:hover {
   align-items: center;
   gap: 4px;
   white-space: nowrap;
+  color: var(--wind-color, inherit);
 }
 .wind-arrow {
   display: inline-flex;
   align-items: center;
-  color: var(--pico-muted-color);
+  /* la flèche (svg fill=currentColor) suit la couleur du niveau, sinon muet */
+  color: var(--wind-color, var(--pico-muted-color));
 }
 .wind-arrow svg {
   width: 14px;
   height: 14px;
 }
 
-/* Vent — couleurs selon intensité (vélo) */
-.wind-level--moderate         { color: #a07800; }
-.wind-level--moderate svg     { color: #a07800; }
-.wind-level--high             { color: #c05800; font-weight: bold; }
-.wind-level--high svg         { color: #c05800; }
-.wind-level--danger           { color: #c0392b; font-weight: bold; }
-.wind-level--danger svg       { color: #c0392b; }
+/* Vent — couleur selon intensité (vélo), propagée au texte ET à la flèche */
+.wind-level--moderate { --wind-color: var(--alert-warn); }
+.wind-level--high     { --wind-color: var(--alert-high);   font-weight: bold; }
+.wind-level--danger   { --wind-color: var(--alert-danger); font-weight: bold; }
 
 /* Badge UV */
 .uv-badge {
@@ -205,8 +209,8 @@ tbody tr.row--past:hover {
 .geo-legend-arrow, .geo-legend-resolved { color: var(--pico-muted-color); font-style: italic; }
 .geo-legend-dist { margin-left: 1rem; color: var(--pico-muted-color); }
 /* Distance entre deux étapes consécutives (warnings) */
-.geo-dist--warn   { color: #a07800; font-weight: bold; }
-.geo-dist--danger { color: #c0392b; font-weight: bold; }
+.geo-dist--warn   { color: var(--alert-warn);   font-weight: bold; }
+.geo-dist--danger { color: var(--alert-danger); font-weight: bold; }
 
 /* Squelette */
 @keyframes skeleton-pulse {

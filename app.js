@@ -755,9 +755,9 @@ function renderTableLegend() {
       Pour les jours de <span class="leg-type leg-type--transit">transit</span> :
       vitesse = maximum entre les deux villes ; direction = ville d'arrivée.
       <span class="leg-wind-scale">
-        <span style="color:#a07800;font-weight:600">●</span> ≥ 20 km/h gênant &nbsp;
-        <span style="color:#c05800;font-weight:600">●</span> ≥ 30 km/h difficile &nbsp;
-        <span style="color:#c0392b;font-weight:600">●</span> ≥ 40 km/h dangereux
+        <span style="color:var(--alert-warn);font-weight:600">●</span> ≥ 20 km/h gênant &nbsp;
+        <span style="color:var(--alert-high);font-weight:600">●</span> ≥ 30 km/h difficile &nbsp;
+        <span style="color:var(--alert-danger);font-weight:600">●</span> ≥ 40 km/h dangereux
       </span></dd>
 
     <dt>UV</dt>
