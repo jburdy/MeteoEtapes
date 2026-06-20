@@ -77,6 +77,98 @@
 #trip-url { font-family: monospace; font-size: 0.8rem; }
 .copy-feedback { color: var(--pico-primary); font-weight: 600; }
 
+/* Carte de l'itinéraire (MapLibre GL) */
+.trip-map {
+  width: 100%;
+  height: 360px;
+  border-radius: 8px;
+  overflow: hidden;
+  margin-bottom: 1.5rem;
+  border: 1px solid var(--pico-muted-border-color);
+}
+/* Marqueur en « pin » : la pointe basse vise le point exact (ancre 'bottom').
+   NE PAS définir `position` ici : MapLibre applique position:absolute sur cet
+   élément (classe .maplibregl-marker) ; le surcharger casserait le placement. */
+.map-marker {
+  width: 42px;
+  height: 50px; /* 40 (pin) + pointe */
+  cursor: pointer;
+}
+.map-marker-pin {
+  position: absolute;
+  top: 0;
+  left: 1px;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--color-depart);
+  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.35);
+}
+/* Pointe triangulaire : son sommet touche le bas de l'élément = le point géo */
+.map-marker-pin::after {
+  content: '';
+  position: absolute;
+  bottom: -9px;
+  left: 50%;
+  transform: translateX(-50%);
+  border-left: 6px solid transparent;
+  border-right: 6px solid transparent;
+  border-top: 10px solid var(--color-depart);
+}
+.map-marker-icon { width: 36px; height: 36px; display: block; }
+.map-marker-num {
+  position: absolute;
+  top: -6px;
+  left: -6px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: var(--color-depart);
+  color: #fff;
+  font-size: 0.65rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid #fff;
+}
+.map-marker-temp {
+  position: absolute;
+  bottom: -6px;
+  right: -8px;
+  padding: 0 5px;
+  border-radius: 8px;
+  background: var(--color-depart);
+  color: #fff;
+  font-size: 0.62rem;
+  font-weight: 700;
+  border: 1.5px solid #fff;
+}
+/* Repli sans météo : pastille numérotée simple */
+.map-marker-pin--plain {
+  width: 26px;
+  height: 26px;
+  top: 7px;
+  left: 8px;
+  color: #fff;
+  background: var(--color-depart);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+/* Numéro centré dans la pastille de repli (pas en badge d'angle) */
+.map-marker-pin--plain .map-marker-num {
+  position: static;
+  border: none;
+  background: transparent;
+  padding: 0;
+}
+.maplibregl-popup-content { font-size: 0.85rem; padding: 0.4rem 0.7rem; }
+
 .countdown { text-align: center; margin-bottom: 1.5rem; }
 .countdown-label { 
   display: block; 
@@ -115,6 +207,13 @@ tbody tr.row--past {
 tbody tr.row--past:hover {
   opacity: 0.8;
 }
+
+/* Atténuation progressive des prévisions peu fiables (échéance lointaine).
+   Pas appliquée aux jours passés (déjà gérés par row--past). */
+tbody tr.row--conf-moderate { opacity: 0.85; }
+tbody tr.row--conf-low      { opacity: 0.6; }
+tbody tr.row--conf-moderate:hover,
+tbody tr.row--conf-low:hover { opacity: 1; }
 
 /* Cellules Météo et UV */
 .col-matin, .col-apmidi, .col-uv { text-align: center; }
@@ -198,6 +297,25 @@ tbody tr.row--past:hover {
 .uv-badge--high      { background: var(--uv-high); }
 .uv-badge--very-high { background: var(--uv-very-high); }
 .uv-badge--extreme   { background: var(--uv-extreme); }
+
+/* Badge de fiabilité — pastille douce, la couleur du texte porte le sens */
+.conf-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2em;
+  padding: 2px 6px;
+  border-radius: 10px;
+  font-size: 0.65rem;
+  font-weight: 600;
+  white-space: nowrap;
+  background: var(--pico-card-sectioning-background-color, rgba(0,0,0,0.04));
+}
+.conf-badge--high,
+.conf-badge--good     { color: var(--uv-low); }
+.conf-badge--moderate { color: var(--alert-warn); }
+.conf-badge--low      { color: var(--pico-muted-color); }
+.conf-badge--past     { color: var(--pico-muted-color); background: transparent; }
+.col-conf { white-space: nowrap; }
 
 /* Légendes */
 .table-legend { font-size: 0.8rem; margin-top: 1rem; }

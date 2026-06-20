@@ -9,7 +9,7 @@ var TRIP = {
   defaultDepartureTime: "08:00",
 
   // Date du premier jour. Chaque étape prend ensuite le jour suivant (J+0, J+1, …).
-  startDate: "2026-07-03",
+  startDate: "2026-06-22",
 
   stages: [
     { city: "Roanne, FR" },            // vendredi (départ de Champvent)

@@ -430,6 +430,22 @@ function renderUVBadge(uvi) {
   return `<span class="uv-badge uv-badge--${cls}" title="UV ${uvi} — ${label}">UV ${uvi}</span>`;
 }
 
+/**
+ * Badge de fiabilité de la prévision selon l'échéance de la date.
+ * Atténue la « fausse précision » des dates lointaines.
+ */
+function renderConfidenceBadge(dateStr) {
+  const c = forecastConfidence(dateStr);
+  if (c.tier === 'past') {
+    return `<span class="conf-badge conf-badge--past" title="Date passée">—</span>`;
+  }
+  const reliable = c.tier === 'high' || c.tier === 'good';
+  const jours = c.leadDays <= 1 ? 'jour' : 'jours';
+  const title = `Prévision à ${c.leadDays} ${jours} — ` +
+    (reliable ? 'fiable' : 'à prendre comme tendance');
+  return `<span class="conf-badge conf-badge--${c.tier}" title="${title}">${c.glyph} ${c.label}</span>`;
+}
+
 // Cellule météo : icône + température (slot 'morn'|'day') + ville optionnelle (transit).
 function renderWeatherCell(data, slot, cityLabel, tdClass) {
   const cls = tdClass ? ` class="${tdClass}"` : '';
@@ -502,17 +518,15 @@ function startCountdown(firstDateStr, leaveHouseTime) {
       el.remove(); // Retire complètement l'élément du DOM (y compris ses marges)
       return;
     }
-    const totalSec = Math.floor(diff / 1000);
-    const s = totalSec % 60;
-    const totalMin = Math.floor(totalSec / 60);
+    const totalMin = Math.floor(diff / 60000);
     const m = totalMin % 60;
     const totalHours = Math.floor(totalMin / 60);
     const h = totalHours % 24;
     const d = Math.floor(totalHours / 24);
     const pad = n => String(n).padStart(2, '0');
     el.querySelector('.countdown-value').textContent =
-      `${d}j ${pad(h)}h ${pad(m)}m ${pad(s)}s`;
-    setTimeout(update, 1000);
+      `${d}j ${pad(h)}h ${pad(m)}m`;
+    setTimeout(update, 60000);
   }
 
   update();
@@ -532,6 +546,7 @@ function renderTableHeader() {
       <th>Pluie</th>
       <th>Vent</th>
       <th class="col-uv">UV</th>
+      <th class="col-conf">Fiabilité</th>
     </tr>
   </thead>`;
 }
@@ -553,6 +568,7 @@ function renderRowSkeleton(journey, index) {
     <td>${sk('70px','12px')}</td>
     <td>${sk('55px','12px')}</td>
     <td class="col-uv">${sk('40px','18px')}</td>
+    <td class="col-conf">${sk('60px','18px')}</td>
   </tr>`;
 }
 
@@ -566,6 +582,9 @@ function renderRowSkeleton(journey, index) {
 function renderRow(journey, index, morningData, afternoonData) {
   const typeClass = journey.type === 'sur-place' ? 'sur-place' : journey.type;
   const pastClass = isPastDay(journey.date) ? ' row--past' : '';
+  // Atténuation des lignes à faible fiabilité (sauf passé, déjà atténué).
+  const conf = forecastConfidence(journey.date);
+  const confClass = conf.tier === 'past' ? '' : ` row--conf-${conf.tier}`;
 
   // Étape
   const locationHtml = journey.type === 'transit'
@@ -611,7 +630,7 @@ function renderRow(journey, index, morningData, afternoonData) {
   // UV — valeur de la destination (plus représentative du milieu de journée)
   const uvHtml = renderUVBadge(primary?.uvi ?? null);
 
-  return `<tr class="row--${typeClass}${pastClass}" id="card-journey-${index}">
+  return `<tr class="row--${typeClass}${pastClass}${confClass}" id="card-journey-${index}">
     ${renderDateCell(journey.date)}
     <td class="cell-stage">
       <div class="cell-stage-location">${locationHtml}</div>
@@ -623,6 +642,7 @@ function renderRow(journey, index, morningData, afternoonData) {
     <td class="cell-rain">${rainHtml}</td>
     <td>${windHtml}</td>
     <td class="col-uv">${uvHtml}</td>
+    <td class="col-conf">${renderConfidenceBadge(journey.date)}</td>
   </tr>`;
 }
 
@@ -775,6 +795,15 @@ function renderTableLegend() {
         <span class="uv-badge uv-badge--extreme">≥ 11</span>
       </span></dd>
 
+    <dt>Fiabilité</dt>
+    <dd>Confiance de la prévision selon l'échéance : plus une date est lointaine, moins elle est sûre (les lignes éloignées sont atténuées).
+      <span class="leg-conf-scale">
+        <span class="conf-badge conf-badge--high">● Élevée</span> J+0–2 &nbsp;
+        <span class="conf-badge conf-badge--good">● Bonne</span> J+3–5 &nbsp;
+        <span class="conf-badge conf-badge--moderate">◐ Moyenne</span> J+6–9 &nbsp;
+        <span class="conf-badge conf-badge--low">○ Faible</span> J+10 et +
+      </span></dd>
+
     <dt>Bordure colorée</dt>
     <dd>
       <span class="leg-type leg-type--depart">Départ</span> Premier jour du voyage. &nbsp;
@@ -784,9 +813,101 @@ function renderTableLegend() {
 
   </dl>
   <footer>
-    <small>Les valeurs horaires sont calculées sur la fenêtre de déplacement (ex: 9h–18h). Données fournies par Open-Meteo (prévisions jusqu'à 16 jours). Cache d'1 heure.</small>
+    <small>Les valeurs horaires sont calculées sur la fenêtre de déplacement (ex: 9h–18h). Données météo : Open-Meteo (prévisions jusqu'à 16 jours), cache d'1 heure. Carte : © OpenStreetMap, OpenFreeMap.</small>
   </footer>
 </article>`;
+}
+
+// ----------------------------------------------------------------
+// Section 6.10 — Carte de l'itinéraire (MapLibre GL + OpenFreeMap, sans clé)
+// ----------------------------------------------------------------
+
+let _map = null;
+let _stageWeather = []; // météo de référence par index d'étape : { icon, desc, temp }
+
+// Points de l'itinéraire dans l'ordre des étapes, doublons consécutifs retirés
+// (une étape "sur place" pointe la même ville que la veille). Chaque point porte
+// la météo de son étape. → [{ city, name, lon, lat, icon, desc, temp }]
+function buildRoutePoints(stages, resolved, weatherByIndex) {
+  const pts = [];
+  stages.forEach((stage, i) => {
+    const r = resolved.get(stage.city);
+    if (!r) return;
+    const last = pts[pts.length - 1];
+    if (last && last.lon === r.lon && last.lat === r.lat) return;
+    const w = weatherByIndex[i] || {};
+    pts.push({ city: stage.city, name: r.resolvedName || stage.city, lon: r.lon, lat: r.lat, icon: w.icon, desc: w.desc, temp: w.temp });
+  });
+  return pts;
+}
+
+/**
+ * Rend une carte vectorielle de l'itinéraire : marqueurs numérotés par étape
+ * reliés par un tracé. Sans effet si MapLibre est indisponible ou aucune ville géocodée.
+ */
+function renderMap(trip) {
+  const el = document.getElementById('map-container');
+  if (!el || typeof maplibregl === 'undefined') return;
+
+  const pts = buildRoutePoints(trip.stages, _resolvedCities, _stageWeather);
+  if (pts.length === 0) { el.hidden = true; return; }
+  el.hidden = false;
+
+  if (_map) { _map.remove(); _map = null; }
+  _map = new maplibregl.Map({
+    container: 'map-container',
+    style: 'https://tiles.openfreemap.org/styles/liberty',
+    attributionControl: false // attribution OSM reportée dans la légende du tableau
+  });
+  _map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
+
+  // Marqueurs : picto météo de l'étape + numéro d'ordre en pastille
+  pts.forEach((p, i) => {
+    const mark = document.createElement('div');
+    mark.className = 'map-marker';
+    const num = `<span class="map-marker-num">${i + 1}</span>`;
+    if (p.icon) {
+      const temp = p.temp != null ? `<span class="map-marker-temp">${p.temp}°</span>` : '';
+      mark.innerHTML =
+        `<div class="map-marker-pin">` +
+        `<img class="map-marker-icon" src="https://openweathermap.org/img/wn/${escHtml(p.icon)}@2x.png" alt="${escHtml(p.desc || '')}">` +
+        `${num}${temp}</div>`;
+    } else {
+      mark.innerHTML = `<div class="map-marker-pin map-marker-pin--plain">${num}</div>`;
+    }
+    const popupText = `${i + 1}. ${p.name}` +
+      (p.temp != null ? ` — ${p.temp}°` : '') +
+      (p.desc ? ` ${capitalizeFirst(p.desc)}` : '');
+    new maplibregl.Marker({ element: mark, anchor: 'bottom' })
+      .setLngLat([p.lon, p.lat])
+      .setPopup(new maplibregl.Popup({ offset: 18 }).setText(popupText))
+      .addTo(_map);
+  });
+
+  // Cadrage sur l'ensemble des étapes
+  const bounds = new maplibregl.LngLatBounds([pts[0].lon, pts[0].lat], [pts[0].lon, pts[0].lat]);
+  pts.forEach(p => bounds.extend([p.lon, p.lat]));
+  _map.fitBounds(bounds, { padding: 50, maxZoom: 11, duration: 0 });
+
+  // Tracé reliant les étapes
+  if (pts.length >= 2) {
+    _map.on('load', () => {
+      _map.addSource('route', {
+        type: 'geojson',
+        data: { type: 'Feature', geometry: { type: 'LineString', coordinates: pts.map(p => [p.lon, p.lat]) } }
+      });
+      _map.addLayer({
+        id: 'route',
+        type: 'line',
+        source: 'route',
+        layout: { 'line-join': 'round', 'line-cap': 'round' },
+        paint: { 'line-color': '#4a6580', 'line-width': 3, 'line-dasharray': [2, 1.5] }
+      });
+    });
+  }
+
+  // Exposition pour debug/diagnostic d'alignement (inoffensif).
+  window.__mapDebug = { map: _map, points: pts };
 }
 
 // ----------------------------------------------------------------
@@ -810,7 +931,9 @@ async function retryJourney(index) {
 
 /**
  * Fetch + rendu pour une journée.
- * Retourne { html, fetchedAt } — fetchedAt est le timestamp réel des données météo.
+ * Retourne { html, fetchedAt, primary } — fetchedAt est le timestamp réel des
+ * données météo ; primary = météo de référence de l'étape (destination pour un
+ * transit), réutilisée pour le picto sur la carte.
  */
 async function fetchAndRenderJourney(journey, index) {
   const { departureTime, arrivalTime } = journey;
@@ -821,10 +944,10 @@ async function fetchAndRenderJourney(journey, index) {
       getWeatherForCity(journey.to,   journey.date, departureTime, arrivalTime)
     ]);
     const fetchedAt = Math.max(morningData.fetchedAt || 0, afternoonData.fetchedAt || 0) || Date.now();
-    return { html: renderRow(journey, index, morningData, afternoonData), fetchedAt };
+    return { html: renderRow(journey, index, morningData, afternoonData), fetchedAt, primary: afternoonData };
   } else {
     const weatherData = await getWeatherForCity(journey.city, journey.date, departureTime, arrivalTime);
-    return { html: renderRow(journey, index, weatherData, weatherData), fetchedAt: weatherData.fetchedAt || Date.now() };
+    return { html: renderRow(journey, index, weatherData, weatherData), fetchedAt: weatherData.fetchedAt || Date.now(), primary: weatherData };
   }
 }
 
@@ -843,6 +966,9 @@ async function init() {
   _resolvedCities.clear();
   const journeys = deriveJourneys(trip.stages, trip.defaultDepartureTime, trip.defaultArrivalTime, trip.startDate);
   _currentJourneys = journeys;
+
+  // Titre de page = nom du voyage (onglet, favori, partage).
+  document.title = trip.name ? `${trip.name} — Météo` : 'Journal de Voyage Météo';
 
   renderHeader(trip, journeys);
   startCountdown(journeys[0].date, trip.leaveHouseTimeDepartureDay);
@@ -863,10 +989,13 @@ async function init() {
 
   // Lancer tous les fetches en parallèle, remplacer chaque squelette au fil de l'eau
   let lastFetchedAt = null;
+  _stageWeather = [];
   const fetchPromises = journeys.map((journey, index) =>
     fetchAndRenderJourney(journey, index)
-      .then(({ html, fetchedAt }) => {
+      .then(({ html, fetchedAt, primary }) => {
         replaceRowElement(index, html);
+        // Mémoriser la météo de l'étape pour le picto sur la carte.
+        if (primary) _stageWeather[index] = { icon: primary.icon, desc: primary.description, temp: primary.tempDay ?? primary.tempMorn };
         // Conserver le fetchedAt le plus récent (= heure de mise à jour affichée)
         if (!lastFetchedAt || fetchedAt > lastFetchedAt) lastFetchedAt = fetchedAt;
       })
@@ -887,6 +1016,9 @@ async function init() {
   // Légende de géocodage
   const geoEl = document.getElementById('geo-legend');
   if (geoEl) geoEl.innerHTML = renderGeoLegend(_resolvedCities, trip.stages);
+
+  // Carte de l'itinéraire (une fois les villes géocodées)
+  renderMap(trip);
 }
 
 // ----------------------------------------------------------------
@@ -920,6 +1052,37 @@ function isPastDay(dateStr) {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   return new Date(dateStr + 'T00:00:00') < today;
+}
+
+/**
+ * Nombre de jours entiers entre aujourd'hui (minuit local) et dateStr.
+ * 0 = aujourd'hui, négatif = passé. Même base que isPastDay.
+ */
+function daysUntil(dateStr) {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const target = new Date(dateStr + 'T00:00:00');
+  return Math.round((target - today) / 86400000);
+}
+
+// Fiabilité d'une prévision selon son échéance (la précision décroît avec les jours).
+// J+0-2 élevée | J+3-5 bonne | J+6-9 moyenne | J+10+ faible.
+const CONF_LEVELS = [
+  [2,        'high',     'Élevée',  '●'],
+  [5,        'good',     'Bonne',   '●'],
+  [9,        'moderate', 'Moyenne', '◐'],
+  [Infinity, 'low',      'Faible',  '○']
+];
+
+/**
+ * Confiance de la prévision pour une date. → { tier, label, glyph, leadDays }
+ * tier 'past' pour une date révolue (pas de prévision pertinente).
+ */
+function forecastConfidence(dateStr) {
+  const leadDays = daysUntil(dateStr);
+  if (leadDays < 0) return { tier: 'past', label: '', glyph: '—', leadDays };
+  const [, tier, label, glyph] = CONF_LEVELS.find(([max]) => leadDays <= max);
+  return { tier, label, glyph, leadDays };
 }
 
 /**

@@ -5,14 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Journal de Voyage Météo</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4/dist/maplibre-gl.css">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <main class="container" id="app">
     <header id="page-header"></header>
+    <div id="map-container" class="trip-map" hidden></div>
     <div id="cards-container"></div>
   </main>
 
+  <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4/dist/maplibre-gl.js"></script>
   <script src="config-url.js"></script>
   <script src="config.js" onerror="window.__CONFIG_MISSING = true"></script>
   <script src="app.js"></script>
