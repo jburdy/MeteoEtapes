@@ -1,25 +1,18 @@
 # AGENTS.md
 
-Welcome, AI Coding Agent! This file contains the foundational rules, conventions, and guidelines for operating within the `MetJourVille` repository. Please read and internalize these instructions before making any modifications.
+Welcome, AI Coding Agent! This file contains the foundational rules, conventions, and guidelines. Please read and internalize these instructions before making any modifications.
 
 ## Repository Overview
 
 `MetJourVille` is a lightweight, frontend-only application designed to generate multi-city, multi-day weather itineraries based on a user's travel stages.
 - **Tech Stack**: Pure Vanilla HTML, CSS, and JavaScript.
-- **API**: Integrates with OpenWeatherMap (OWM) One Call 3.0 API.
-- **Dependencies**: No NPM dependencies, no build steps, no frameworks (React, Vue, etc.).
+- **Weather API**: Open-Meteo forecast + Open-Meteo Geocoding. **No API key required.** Weather icons are served from the OpenWeatherMap CDN (also key-free), mapped from WMO codes via `WMO_MAP`.
+- **Map**: MapLibre GL JS with OpenFreeMap tiles (no key) to plot the itinerary.
+- **Dependencies**: No NPM dependencies, no build steps, no frameworks (React, Vue, etc.). External libs (Pico CSS, MapLibre GL) are loaded from CDN.
 - **Styling**: Relies on Pico CSS, with custom overrides in `style.css`.
 
 ## Build, Lint, and Test Commands
 
-### 1. Build & Run
-There is **no build step** (no Webpack, Vite, Babel, etc.). The application is designed to be served statically.
-To run the app, start a local HTTP server in the root directory using `uv` (do NOT use `npx`):
-```bash
-# Using uv (Preferred)
-uv run python -m http.server 8000
-```
-Open `http://localhost:8000/index.html` in a browser.
 
 ### 2. Linting
 There is no configured linter (e.g., ESLint). When modifying `app.js` or `config.example.js`, you must verify that you haven't introduced syntax errors.
@@ -46,7 +39,7 @@ There is **no automated testing framework** (Jest, Mocha, etc.) installed in thi
 ### Variables and Naming Conventions
 - **Module Globals**: Any variable intended to act as state across the entire `app.js` module must be prefixed with an underscore (e.g., `let _currentJourneys = [];`, `const _pendingFetches = new Map();`).
 - **Functions & Locals**: Use strict `camelCase`.
-- **Constants**: Use `UPPER_SNAKE_CASE` for magic numbers and configuration constants (e.g., `GEOCODE_TTL`, `WEATHER_TTL`).
+- **Constants**: Use `UPPER_SNAKE_CASE` for magic numbers and configuration constants (e.g., `WEATHER_TTL`, `WMO_MAP`).
 
 ### Types and Documentation
 - Since there is no TypeScript, **JSDoc comments are mandatory** for all functions. They are the primary source of truth for parameter and return types.
@@ -65,9 +58,9 @@ There is **no automated testing framework** (Jest, Mocha, etc.) installed in thi
 - Avoid using `document.write()`. Stick to templating via template literals (` `) and assigning to `innerHTML`.
 
 ### Data Fetching and State
-- **Caching**: To minimize API costs, OWM API responses are heavily cached in `localStorage`. 
+- **Caching**: Open-Meteo responses are cached in `localStorage` (`WEATHER_TTL` = 1h). A single forecast call covers up to 16 days per city, keyed by rounded `lat/lon` (`forecastCacheKey()`). Geocoding results are cached under `geocode_*` keys.
   - Never bypass the cache unless explicitly implementing a "force refresh" feature.
-  - Handle `localStorage` quota limits defensively: always wrap `localStorage.setItem` in a `try/catch` block.
+  - Handle `localStorage` quota limits defensively: always go through the `cacheGet()` / `cacheSet()` helpers, which already wrap access in `try/catch`.
 - **Deduplication**: Simultaneous API calls to the same city/date are deduplicated using the `_pendingFetches` map. Maintain this pattern when adding new API calls.
 
 ### CSS and Styling
