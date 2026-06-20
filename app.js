@@ -11,12 +11,7 @@
 // Section 3 — Configuration et dérivation des journées
 // ----------------------------------------------------------------
 
-/**
- * 3.1 Valide la configuration du voyage.
- * Affiche un message d'erreur dans #app si invalide.
- * @param {object} trip
- * @returns {boolean}
- */
+// 3.1 Valide TRIP ; affiche un message d'erreur dans #app si invalide. → boolean
 function validateConfig(trip) {
   const app = document.getElementById('app');
 
@@ -59,191 +54,61 @@ function validateConfig(trip) {
 }
 
 /**
- * 3.2 Dérive le tableau de journées depuis les étapes du voyage.
- * @param {Array} stages  — liste ordonnée d'étapes {date, city, departureTime?}
- * @param {string} defaultDepartureTime  — ex : "09:00"
- * @returns {Array<Journey>}
+ * 3.2 Dérive les journées depuis les étapes ordonnées.
+ * Date : stage.date explicite, sinon startDate + index (J+0, J+1, …).
+ * Type : 1ʳᵉ étape → depart ; même ville que la veille → sur-place ; sinon transit.
  *
- * Journey = {
- *   type: 'depart' | 'sur-place' | 'transit',
- *   date: 'YYYY-MM-DD',
- *   city?: string,        // pour depart et sur-place
- *   from?: string,        // pour transit
- *   to?: string,          // pour transit
- *   departureTime?: string
- * }
+ * Journey = { type:'depart'|'sur-place'|'transit', date, city?|from?+to?, departureTime, arrivalTime }
  */
 function deriveJourneys(stages, defaultDepartureTime, defaultArrivalTime, startDate) {
   const depTime = defaultDepartureTime || '09:00';
   const arrTime = defaultArrivalTime || '18:00';
-  const journeys = [];
 
-  // Date de l'étape : explicite (stage.date) sinon dérivée de startDate + index
-  const dateFor = (stage, i) =>
-    stage.date || (startDate ? addDays(startDate, i) : null);
-
-  stages.forEach((stage, i) => {
-    const date = dateFor(stage, i);
-    if (i === 0) {
-      // Première étape → Journée Départ (assimilée à sur-place)
-      journeys.push({
-        type: 'depart',
-        date,
-        city: stage.city,
-        departureTime: stage.departureTime || depTime,
-        arrivalTime: stage.arrivalTime || arrTime
-      });
-    } else if (stage.city === stages[i - 1].city) {
-      // Même ville que la veille → Sur place
-      journeys.push({
-        type: 'sur-place',
-        date,
-        city: stage.city,
-        departureTime: stage.departureTime || depTime,
-        arrivalTime: stage.arrivalTime || arrTime
-      });
-    } else {
-      // Ville différente → Transit
-      journeys.push({
-        type: 'transit',
-        date,
-        from: stages[i - 1].city,
-        to: stage.city,
-        departureTime: stage.departureTime || depTime,
-        arrivalTime: stage.arrivalTime || arrTime
-      });
-    }
+  return stages.map((stage, i) => {
+    const date = stage.date || (startDate ? addDays(startDate, i) : null);
+    const base = {
+      date,
+      departureTime: stage.departureTime || depTime,
+      arrivalTime: stage.arrivalTime || arrTime
+    };
+    if (i === 0) return { type: 'depart', city: stage.city, ...base };
+    if (stage.city === stages[i - 1].city) return { type: 'sur-place', city: stage.city, ...base };
+    return { type: 'transit', from: stages[i - 1].city, to: stage.city, ...base };
   });
-
-  // 3.3 (vérification console — toujours actif en mode dev)
-  // console.table(journeys);
-
-  return journeys;
 }
 
 // ----------------------------------------------------------------
 // Section 4 — Géocodage et cache localStorage
 // ----------------------------------------------------------------
 
-const GEOCODE_TTL = null;   // illimité
 const WEATHER_TTL = 3600000; // 1 heure en ms
 
-/**
- * 4.2 Récupère les coordonnées d'une ville depuis le cache localStorage.
- * @param {string} cityName
- * @returns {{ lat: number, lon: number } | null}
- */
-function getCachedGeocode(cityName) {
-  try {
-    const key = 'geocode_' + normalizeCityKey(cityName);
-    const raw = localStorage.getItem(key);
-    if (!raw) return null;
-    return JSON.parse(raw);
-  } catch (e) {
-    return null;
-  }
+// ---- Helpers génériques de cache localStorage (tolérants aux erreurs) ----
+
+function cacheGet(key) {
+  try { const r = localStorage.getItem(key); return r ? JSON.parse(r) : null; }
+  catch (e) { return null; }
 }
 
-/**
- * 4.2 Stocke les coordonnées d'une ville dans le cache localStorage (durée illimitée).
- * @param {string} cityName
- * @param {{ lat: number, lon: number, resolvedName?: string }} coords
- */
-function setCachedGeocode(cityName, coords) {
-  try {
-    const key = 'geocode_' + normalizeCityKey(cityName);
-    // Stocker lat, lon ET resolvedName pour le réutiliser sans refetch
-    localStorage.setItem(key, JSON.stringify({
-      lat: coords.lat,
-      lon: coords.lon,
-      resolvedName: coords.resolvedName || null
-    }));
-  } catch (e) {
-    // localStorage plein ou indisponible — on ignore
-  }
+function cacheSet(key, value) {
+  try { localStorage.setItem(key, JSON.stringify(value)); }
+  catch (e) { /* localStorage plein ou indisponible — on ignore */ }
 }
 
-/**
- * 4.3 Récupère les données météo depuis le cache localStorage.
- * Clé : weather_{lat}_{lon}_{YYYY-MM-DD}
- * @param {number} lat
- * @param {number} lon
- * @param {string} date  — 'YYYY-MM-DD'
- * @returns {{ data: object, fetchedAt: number } | null}
- */
-function getWeatherCache(lat, lon, date) {
-  try {
-    const key = weatherCacheKey(lat, lon, date);
-    const raw = localStorage.getItem(key);
-    if (!raw) return null;
-    return JSON.parse(raw);
-  } catch (e) {
-    return null;
-  }
+// Entrée { fetchedAt } encore valide dans la fenêtre ttl (ms) ?
+function isFresh(entry, ttl) {
+  return !!(entry && entry.fetchedAt && entry.fetchedAt + ttl > Date.now());
 }
 
-/**
- * 4.3 Stocke les données météo dans le cache localStorage avec timestamp.
- * @param {number} lat
- * @param {number} lon
- * @param {string} date  — 'YYYY-MM-DD'
- * @param {object} data  — données normalisées
- */
-function setWeatherCache(lat, lon, date, data) {
-  try {
-    const key = weatherCacheKey(lat, lon, date);
-    const entry = { data, fetchedAt: Date.now() };
-    localStorage.setItem(key, JSON.stringify(entry));
-  } catch (e) {
-    // localStorage plein — on ignore
-  }
-}
-
-/**
- * 4.4 Retourne true si l'entrée de cache est encore valide (< 1h).
- * @param {{ fetchedAt: number }} entry
- * @returns {boolean}
- */
-function isCacheValid(entry) {
-  if (!entry || !entry.fetchedAt) return false;
-  return (entry.fetchedAt + WEATHER_TTL) > Date.now();
-}
-
-// ---- Helpers clés de cache ----
+// ---- Clés de cache ----
 
 function normalizeCityKey(cityName) {
   return cityName.toLowerCase().replace(/[^a-z0-9,]/g, '_');
 }
 
-function weatherCacheKey(lat, lon, date) {
-  const latR = Math.round(lat * 1000) / 1000;
-  const lonR = Math.round(lon * 1000) / 1000;
-  return `weather_${latR}_${lonR}_${date}`;
-}
-
-// Clé du cache pour les prévisions Open-Meteo (couvre 16 jours, stocké par lat/lon)
+// Clé du cache forecast Open-Meteo (couvre 16 jours, stocké par lat/lon arrondis)
 function forecastCacheKey(lat, lon) {
-  const latR = Math.round(lat * 1000) / 1000;
-  const lonR = Math.round(lon * 1000) / 1000;
-  return `weather_forecast_${latR}_${lonR}`;
-}
-
-function getForecastCache(lat, lon) {
-  try {
-    const key = forecastCacheKey(lat, lon);
-    const raw = localStorage.getItem(key);
-    if (!raw) return null;
-    return JSON.parse(raw);
-  } catch (e) {
-    return null;
-  }
-}
-
-function setForecastCache(lat, lon, data) {
-  try {
-    const key = forecastCacheKey(lat, lon);
-    localStorage.setItem(key, JSON.stringify({ data, fetchedAt: Date.now() }));
-  } catch (e) {}
+  return `weather_forecast_${Math.round(lat * 1000) / 1000}_${Math.round(lon * 1000) / 1000}`;
 }
 
 // ----------------------------------------------------------------
@@ -362,12 +227,7 @@ function parseForecast(json) {
   return { daily, hourly };
 }
 
-/**
- * Température horaire la plus proche d'une heure cible.
- * @param {Array<object>} hours  — heures du jour
- * @param {number} target        — heure visée (0-23)
- * @returns {number|null}
- */
+// Température horaire la plus proche d'une heure cible (0-23). → number|null
 function hourTemp(hours, target) {
   if (!hours.length) return null;
   const best = hours.reduce((b, h) =>
@@ -376,19 +236,12 @@ function hourTemp(hours, target) {
 }
 
 /**
- * 5.4 Normalise une journée Open-Meteo en objet uniforme.
- * Les valeurs sont affinées sur la fenêtre de déplacement si des données
- * horaires sont disponibles, sinon on retient les agrégats journaliers.
- * @param {object} dayRec  — enregistrement journalier (daily[date])
- * @param {Array<object>} hourly  — toutes les heures du forecast
- * @param {{ date: string, departureTime?: string, arrivalTime?: string }} options
- * @returns {NormalizedWeather}
+ * 5.4 Normalise une journée Open-Meteo (daily[date] + toutes les heures du forecast).
+ * Affine les valeurs sur la fenêtre de déplacement (départ → arrivée) si des données
+ * horaires existent, sinon retient les agrégats journaliers.
  *
- * NormalizedWeather = {
- *   tempMorn, tempDay, tempMin, tempMax,
- *   rain, rainPop, windSpeed, windDeg,
- *   uvi, icon, description, fetchedAt
- * }
+ * NormalizedWeather = { tempMorn, tempDay, tempMin, tempMax, rain, rainPop,
+ *                       windSpeed, windDeg, uvi, icon, description, fetchedAt }
  */
 function normalizeWeatherData(dayRec, hourly, options = {}) {
   const { date, departureTime = '09:00', arrivalTime = '18:00' } = options;
@@ -454,10 +307,8 @@ function normalizeWeatherData(dayRec, hourly, options = {}) {
 }
 
 /**
- * 4.1 Géocode une ville via l'API Open-Meteo Geocoding.
- * Le format "Ville, FR" est accepté : le code pays sert à filtrer les résultats.
- * @param {string} cityName
- * @returns {Promise<{ lat: number, lon: number, resolvedName: string }>}
+ * 4.1 Géocode une ville via Open-Meteo Geocoding. → { lat, lon, resolvedName }
+ * Le format "Ville, FR" est accepté : le code pays filtre les résultats.
  */
 async function geocodeCity(cityName) {
   const parts = cityName.split(',').map(s => s.trim());
@@ -491,81 +342,53 @@ async function geocodeCity(cityName) {
 }
 
 /**
- * 5.3 Orchestre géocodage + cache + fetch pour obtenir la météo d'une ville
- * à une date donnée (Open-Meteo couvre jusqu'à 16 jours en un seul appel).
- * 5.5 La déduplication est assurée par le cache + pendingFetches.
- *
- * @param {string} cityName
- * @param {string} date      — 'YYYY-MM-DD'
- * @param {string} [departureTime]
- * @param {string} [arrivalTime]
- * @returns {Promise<NormalizedWeather>}
+ * 5.3 Météo d'une ville à une date (Open-Meteo couvre 16 jours en un appel).
+ * 5.5 Déduplique les fetches concurrents identiques via _pendingFetches. → NormalizedWeather
  */
 async function getWeatherForCity(cityName, date, departureTime = '09:00', arrivalTime = '18:00') {
-  // Clé pour le cache de fetches en cours (dédup concurrent)
   const pendingKey = `${cityName}||${date}||${departureTime}||${arrivalTime}`;
-  if (_pendingFetches.has(pendingKey)) {
-    return _pendingFetches.get(pendingKey);
-  }
+  if (_pendingFetches.has(pendingKey)) return _pendingFetches.get(pendingKey);
 
   const promise = _doGetWeatherForCity(cityName, date, departureTime, arrivalTime);
   _pendingFetches.set(pendingKey, promise);
   try {
-    const result = await promise;
-    return result;
+    return await promise;
   } finally {
     _pendingFetches.delete(pendingKey);
   }
 }
 
 async function _doGetWeatherForCity(cityName, date, departureTime, arrivalTime) {
-  // 1. Géocodage (avec cache)
-  let coords = getCachedGeocode(cityName);
+  // 1. Géocodage (cache illimité)
+  const geoKey = 'geocode_' + normalizeCityKey(cityName);
+  let coords = cacheGet(geoKey);
   if (!coords) {
     coords = await geocodeCity(cityName);
-    setCachedGeocode(cityName, coords);
+    cacheSet(geoKey, { lat: coords.lat, lon: coords.lon, resolvedName: coords.resolvedName || null });
   }
   const { lat, lon, resolvedName } = coords;
 
   // Enregistrer pour la légende de géocodage
   _resolvedCities.set(cityName, { resolvedName: resolvedName || cityName, lat, lon });
 
-  // 2. Vérifier le cache météo par date
-  const cacheDateStr = `${date}_${departureTime}_${arrivalTime}`;
-  const cached = getWeatherCache(lat, lon, cacheDateStr);
-  if (cached && isCacheValid(cached)) {
-    const normalized = cached.data;
-    normalized.fetchedAt = cached.fetchedAt;
-    normalized.resolvedName = resolvedName || cityName;
-    return normalized;
+  // 2. Forecast 16 jours (cache 1h par ville). La normalisation est un calcul
+  //    pur bon marché, on la rejoue à chaque appel depuis le forecast caché.
+  const fcKey = forecastCacheKey(lat, lon);
+  let entry = cacheGet(fcKey);
+  if (!isFresh(entry, WEATHER_TTL)) {
+    entry = { data: await fetchForecast(lat, lon), fetchedAt: Date.now() };
+    cacheSet(fcKey, entry);
   }
 
-  // 3. Récupérer le forecast (cache de 16 jours par ville)
-  let forecastEntry = getForecastCache(lat, lon);
-  let forecast;
-  let fetchedAt;
-  if (forecastEntry && isCacheValid(forecastEntry)) {
-    forecast = forecastEntry.data;
-    fetchedAt = forecastEntry.fetchedAt;
-  } else {
-    forecast = await fetchForecast(lat, lon);
-    setForecastCache(lat, lon, forecast);
-    fetchedAt = Date.now();
-  }
-
-  const dayRec = forecast.daily[date];
+  const dayRec = entry.data.daily[date];
   if (!dayRec) {
     throw new Error(`Pas de prévision pour le ${date} à ${cityName}`);
   }
-  const normalized = normalizeWeatherData(dayRec, forecast.hourly, {
+  const normalized = normalizeWeatherData(dayRec, entry.data.hourly, {
     date, departureTime, arrivalTime
   });
-  normalized.fetchedAt = fetchedAt;
+  normalized.fetchedAt = entry.fetchedAt;
   normalized.resolvedName = resolvedName || cityName;
-
-  // Inclure les heures de départ et arrivée dans la clé de cache
-  setWeatherCache(lat, lon, cacheDateStr, normalized);
-
   return normalized;
 }
 
@@ -591,26 +414,22 @@ function renderWindArrow(deg) {
  * 6.7 / 6.8 Badge UV coloré selon l'échelle OMS. "UV N/A" si uvi null.
  * Seuils : ≤2 vert, 3-5 jaune, 6 orange, 7-10 rouge, 11+ violet.
  */
+const UV_LEVELS = [
+  [2,  'low',       'Faible'],
+  [5,  'moderate',  'Modéré'],
+  [6,  'high',      'Élevé'],
+  [10, 'very-high', 'Très élevé'],
+  [Infinity, 'extreme', 'Extrême']
+];
 function renderUVBadge(uvi) {
   if (uvi === null || uvi === undefined) {
     return `<span class="uv-badge uv-badge--na">UV N/A</span>`;
   }
-  let cls, label;
-  if (uvi <= 2)       { cls = 'low';       label = 'Faible'; }
-  else if (uvi <= 5)  { cls = 'moderate';  label = 'Modéré'; }
-  else if (uvi <= 6)  { cls = 'high';      label = 'Élevé'; }
-  else if (uvi <= 10) { cls = 'very-high'; label = 'Très élevé'; }
-  else                { cls = 'extreme';   label = 'Extrême'; }
+  const [, cls, label] = UV_LEVELS.find(([max]) => uvi <= max);
   return `<span class="uv-badge uv-badge--${cls}" title="UV ${uvi} — ${label}">UV ${uvi}</span>`;
 }
 
-/**
- * Retourne le HTML d'une cellule météo (icône + température + ville optionnelle).
- * @param {NormalizedWeather|null} data
- * @param {'morn'|'day'} slot   — quelle température afficher
- * @param {string|null} cityLabel — affiché en sous-titre pour les jours transit
- * @param {string} [tdClass]  — classe CSS supplémentaire sur le <td>
- */
+// Cellule météo : icône + température (slot 'morn'|'day') + ville optionnelle (transit).
 function renderWeatherCell(data, slot, cityLabel, tdClass) {
   const cls = tdClass ? ` class="${tdClass}"` : '';
   if (!data) {
@@ -671,12 +490,6 @@ function startCountdown(firstDateStr, leaveHouseTime) {
 
   const time = leaveHouseTime && /^\d{2}:\d{2}$/.test(leaveHouseTime) ? leaveHouseTime : '00:00';
   const tripStart = new Date(firstDateStr + 'T' + time + ':00');
-
-  // Personnalise le label si une heure de départ de la maison est précisée
-  const labelEl = el.querySelector('.countdown-label');
-  if (labelEl && leaveHouseTime) {
-    labelEl.textContent = `Départ dans`;
-  }
 
   function update() {
     const diff = tripStart - Date.now();
@@ -748,11 +561,6 @@ function renderRowSkeleton(journey, index) {
 function renderRow(journey, index, morningData, afternoonData) {
   const typeClass = journey.type === 'sur-place' ? 'sur-place' : journey.type;
   const pastClass = isPastDay(journey.date) ? ' row--past' : '';
-  const typeLabel = journeyTypeLabel(journey.type);
-
-  // Date
-  const dayStr  = formatDateFr(journey.date, { weekday: 'short' });
-  const dateStr = formatDateFr(journey.date, { day: 'numeric', month: 'short' });
 
   // Étape
   const locationHtml = journey.type === 'transit'
@@ -762,6 +570,9 @@ function renderRow(journey, index, morningData, afternoonData) {
   // Labels de ville dans les colonnes matin/après-midi (transit seulement)
   const morningCityLabel    = journey.type === 'transit' ? journey.from : null;
   const afternoonCityLabel  = journey.type === 'transit' ? journey.to   : null;
+
+  // Données de référence : destination pour transit, sinon la ville (pluie/vent/UV)
+  const primary = afternoonData || morningData;
 
   // Min / Max globaux
   let minMaxHtml = '—';
@@ -773,35 +584,30 @@ function renderRow(journey, index, morningData, afternoonData) {
   }
 
   // Pluie — 6.9 (données de la destination pour transit, sinon données city)
-  const rainData = afternoonData || morningData;
   let rainHtml = '—';
-  if (rainData) {
-    if (rainData.rain === 0 && (rainData.rainPop === null || rainData.rainPop < 0.05)) {
+  if (primary) {
+    if (primary.rain === 0 && (primary.rainPop === null || primary.rainPop < 0.05)) {
       rainHtml = `<span class="cell-rain-none">Pas de pluie</span>`;
     } else {
-      const popStr = rainData.rainPop != null ? ` · ${Math.round(rainData.rainPop * 100)}%` : '';
-      rainHtml = `${rainData.rain} mm${popStr}`;
+      const popStr = primary.rainPop != null ? ` · ${Math.round(primary.rainPop * 100)}%` : '';
+      rainHtml = `${primary.rain} mm${popStr}`;
     }
   }
 
-  // Vent — max sur les deux datasets si transit
+  // Vent — max sur les deux datasets si transit, direction de la destination
   let windHtml = '—';
-  if (morningData || afternoonData) {
+  if (primary) {
     const speeds = [morningData?.windSpeed, afternoonData?.windSpeed].filter(v => v != null);
     const maxSpeed = speeds.length ? Math.max(...speeds) : 0;
-    const windDeg = (afternoonData || morningData).windDeg || 0;
     const wClass = windLevelClass(maxSpeed);
-    windHtml = `<div class="cell-wind${wClass ? ' ' + wClass : ''}">${renderWindArrow(windDeg)} ${maxSpeed} km/h</div>`;
+    windHtml = `<div class="cell-wind${wClass ? ' ' + wClass : ''}">${renderWindArrow(primary.windDeg || 0)} ${maxSpeed} km/h</div>`;
   }
 
   // UV — valeur de la destination (plus représentative du milieu de journée)
-  const uvHtml = renderUVBadge((afternoonData || morningData)?.uvi ?? null);
+  const uvHtml = renderUVBadge(primary?.uvi ?? null);
 
   return `<tr class="row--${typeClass}${pastClass}" id="card-journey-${index}">
-    <td class="cell-date">
-      <div class="cell-date-day">${escHtml(capitalizeFirst(dayStr))}</div>
-      <div class="cell-date-full">${escHtml(dateStr)}</div>
-    </td>
+    ${renderDateCell(journey.date)}
     <td class="cell-stage">
       <div class="cell-stage-location">${locationHtml}</div>
       ${journey.type === 'transit' ? `<div class="cell-stage-deptime" style="font-size:0.75rem;color:var(--pico-muted-color)">Dép. ${escHtml(journey.departureTime)}</div>` : ''}
@@ -815,25 +621,29 @@ function renderRow(journey, index, morningData, afternoonData) {
   </tr>`;
 }
 
+// Cellule Date partagée (jour court + jour/mois), réutilisée par toutes les lignes.
+function renderDateCell(date) {
+  const dayStr  = formatDateFr(date, { weekday: 'short' });
+  const dateStr = formatDateFr(date, { day: 'numeric', month: 'short' });
+  return `<td class="cell-date">
+      <div class="cell-date-day">${escHtml(capitalizeFirst(dayStr))}</div>
+      <div class="cell-date-full">${escHtml(dateStr)}</div>
+    </td>`;
+}
+
 /**
  * 7.5 Ligne d'erreur avec bouton Réessayer.
  */
 function renderRowError(index, journey, error) {
   const typeClass = journey.type === 'sur-place' ? 'sur-place' : journey.type;
   const pastClass = isPastDay(journey.date) ? ' row--past' : '';
-  const location  = journey.type === 'transit' ? `${journey.from} → ${journey.to}` : journey.city;
-  const dayStr    = formatDateFr(journey.date, { weekday: 'short' });
-  const dateStr   = formatDateFr(journey.date, { day: 'numeric', month: 'short' });
   return `<tr class="row--${typeClass}${pastClass}" id="card-journey-${index}">
-    <td class="cell-date">
-      <div class="cell-date-day">${escHtml(capitalizeFirst(dayStr))}</div>
-      <div class="cell-date-full">${escHtml(dateStr)}</div>
-    </td>
+    ${renderDateCell(journey.date)}
     <td colspan="99">
       <div class="row-error-cell" style="display:flex;align-items:center;gap:1rem;">
         <span>⚠️</span>
         <span style="color:var(--pico-del-color);">${escHtml(error.message || 'Erreur de chargement')}</span>
-        <button class="outline" data-index="${index}" type="button" style="margin-bottom:0;padding:0.25rem 0.5rem;font-size:0.875rem;">Réessayer</button>
+        <button class="btn-retry outline" data-index="${index}" type="button" style="margin-bottom:0;padding:0.25rem 0.5rem;font-size:0.875rem;">Réessayer</button>
       </div>
     </td>
   </tr>`;
@@ -1048,7 +858,7 @@ async function init() {
     fetchAndRenderJourney(journey, index)
       .then(({ html, fetchedAt }) => {
         replaceRowElement(index, html);
-        // Conserver le fetchedAt le plus ancien (données les plus fraîches = le plus récent)
+        // Conserver le fetchedAt le plus récent (= heure de mise à jour affichée)
         if (!lastFetchedAt || fetchedAt > lastFetchedAt) lastFetchedAt = fetchedAt;
       })
       .catch(err => {
@@ -1087,15 +897,11 @@ function clearWeatherCache() {
 // Utilitaires
 // ----------------------------------------------------------------
 
-/**
- * Retourne une classe CSS selon la vitesse du vent (seuils vélo).
- * < 20 km/h : rien  |  20-29 : gêne  |  30-39 : difficile  |  ≥ 40 : dangereux
- */
+// Classe CSS selon la vitesse du vent (seuils vélo) :
+// < 20 km/h : rien | 20-29 : gêne | 30-39 : difficile | ≥ 40 : dangereux
+const WIND_LEVELS = [[40, 'wind-level--danger'], [30, 'wind-level--high'], [20, 'wind-level--moderate']];
 function windLevelClass(speed) {
-  if (speed >= 40) return 'wind-level--danger';
-  if (speed >= 30) return 'wind-level--high';
-  if (speed >= 20) return 'wind-level--moderate';
-  return '';
+  return (WIND_LEVELS.find(([min]) => speed >= min) || [])[1] || '';
 }
 
 /**
@@ -1120,14 +926,10 @@ function haversineKm(lat1, lon1, lat2, lon2) {
   return Math.round(R * 2 * Math.asin(Math.sqrt(a)));
 }
 
-/**
- * Classe CSS selon la distance (seuils pour détecter un géocodage aberrant à vélo).
- * < 100 km : neutre | 100-160 km : ambre | > 160 km : rouge ⚠
- */
+// Classe CSS selon la distance (détecte un géocodage aberrant à vélo) :
+// < 100 km : neutre | 100-160 km : ambre | > 160 km : rouge ⚠
 function distanceClass(km) {
-  if (km > 160) return 'geo-dist--danger';
-  if (km > 100) return 'geo-dist--warn';
-  return '';
+  return km > 160 ? 'geo-dist--danger' : km > 100 ? 'geo-dist--warn' : '';
 }
 
 /**
@@ -1149,15 +951,6 @@ function formatDateFr(dateStr, options) {
 function formatTime(timestamp) {
   if (!timestamp) return null;
   return new Date(timestamp).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
-}
-
-function journeyTypeLabel(type) {
-  switch (type) {
-    case 'transit':   return 'Transit';
-    case 'sur-place': return 'Étape';
-    case 'depart':    return 'Départ';
-    default:          return type;
-  }
 }
 
 function escHtml(str) {
