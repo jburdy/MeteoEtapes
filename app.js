@@ -18,10 +18,11 @@ function validateConfig(trip) {
   if (window.__CONFIG_MISSING || typeof trip === 'undefined' || trip === null) {
     app.innerHTML = `
       <div class="config-error">
-        <h2>Configuration manquante</h2>
-        <p>Le fichier <code>config.js</code> est introuvable ou mal formé.</p>
-        <p>Copiez <code>config.example.js</code> en <code>config.js</code>,
-           puis définissez vos étapes de voyage.</p>
+        <h2>Aucun voyage à afficher</h2>
+        <p>Créez un voyage avec le générateur de lien — aucun fichier à modifier :</p>
+        <p><a href="builder.html" role="button">✎ Créer un voyage</a></p>
+        <p><small>Vous pouvez aussi définir un fichier <code>config.js</code>
+           (copie de <code>config.example.js</code>) pour un voyage par défaut.</small></p>
       </div>`;
     return false;
   }
@@ -462,6 +463,9 @@ function renderHeader(trip, journeys) {
   if (!header) return;
   const firstDate = formatDateFr(journeys[0].date, { dateStyle: 'long' });
   const lastDate  = formatDateFr(journeys[journeys.length - 1].date, { dateStyle: 'long' });
+  // Lien vers le générateur, pré-rempli avec le voyage courant.
+  const editUrl = (typeof buildTripUrl === 'function')
+    ? buildTripUrl(trip, 'builder.html') : 'builder.html';
   header.innerHTML = `
     <div class="header-inner">
       <div class="header-left">
@@ -470,6 +474,7 @@ function renderHeader(trip, journeys) {
       </div>
       <div class="header-right">
         <span id="header-updated"></span>
+        <a class="header-edit" href="${escHtml(editUrl)}" title="Modifier ou créer un voyage">✎ Modifier</a>
       </div>
     </div>
     <div id="countdown" class="countdown">
@@ -827,7 +832,11 @@ async function fetchAndRenderJourney(journey, index) {
  * 7.1 Point d'entrée.
  */
 async function init() {
-  const trip = typeof TRIP !== 'undefined' ? TRIP : undefined;
+  // Priorité : voyage encodé dans l'URL (#trip=…), sinon config.js (repli).
+  const urlTrip = (typeof readTripFromHash === 'function') ? readTripFromHash() : null;
+  const trip = urlTrip || (typeof TRIP !== 'undefined' ? TRIP : undefined);
+  // Un voyage fourni par l'URL prime sur l'absence de config.js.
+  if (urlTrip) window.__CONFIG_MISSING = false;
   if (!validateConfig(trip)) return;
 
   _currentTrip = trip;
@@ -971,4 +980,7 @@ function capitalizeFirst(str) {
 // Démarrage
 // ----------------------------------------------------------------
 document.addEventListener('DOMContentLoaded', init);
+
+// Recharger quand l'utilisateur colle/ouvre un autre lien de voyage (#trip=…).
+window.addEventListener('hashchange', () => location.reload());
 

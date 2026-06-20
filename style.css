@@ -43,6 +43,33 @@
   font-weight: 600;
   letter-spacing: -0.02em;
 }
+.header-right { display: flex; align-items: baseline; gap: 0.75rem; }
+.header-edit {
+  font-size: 0.8rem;
+  white-space: nowrap;
+  text-decoration: none;
+  color: var(--pico-muted-color);
+}
+.header-edit:hover { color: var(--pico-primary); }
+
+/* Générateur de voyage (builder.html) */
+.stage-row {
+  display: grid;
+  grid-template-columns: 2fr 1.3fr 1fr 1fr auto;
+  gap: 0.5rem;
+  align-items: center;
+  margin-bottom: 0.5rem;
+}
+.stage-row input { margin-bottom: 0; }
+.stage-actions { display: flex; gap: 0.25rem; }
+.stage-actions button { margin-bottom: 0; padding: 0.25rem 0.5rem; }
+@media (max-width: 768px) {
+  .stage-row { grid-template-columns: 1fr 1fr; }
+  .stage-actions { grid-column: 1 / -1; justify-content: flex-end; }
+}
+#trip-url { font-family: monospace; font-size: 0.8rem; }
+.copy-feedback { color: var(--pico-primary); font-weight: 600; }
+
 .countdown { text-align: center; margin-bottom: 1.5rem; }
 .countdown-label { 
   display: block; 

@@ -1,4 +1,9 @@
 // config.example.js — Modèle de configuration pour MetJourVille
+// config.js est OPTIONNEL : il sert de voyage par défaut quand aucun voyage
+// n'est passé dans l'URL. Pour créer/partager un voyage sans toucher aux
+// fichiers du site, utilisez plutôt builder.html (génère un lien #trip=…),
+// qui prime sur config.js. Voir aussi config-url.js.
+//
 // Copiez ce fichier en config.js et renseignez vos étapes de voyage.
 // Les données météo proviennent d'Open-Meteo : aucune clé API n'est requise.
 // ⚠️  Ne commitez PAS config.js (il est dans .gitignore).

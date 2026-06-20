@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="fr" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Créer un voyage — Journal Météo</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="container" id="builder">
+    <header class="header-inner">
+      <div class="header-left">
+        <h1>Créer un voyage</h1>
+        <p class="header-period">Remplissez le formulaire, copiez le lien — aucun fichier à modifier.</p>
+      </div>
+    </header>
+
+    <form id="trip-form">
+      <div class="grid">
+        <label>Nom du voyage
+          <input type="text" name="name" placeholder="Tour de Provence à vélo" required>
+        </label>
+        <label>Date de départ (1er jour)
+          <input type="date" name="startDate" required>
+        </label>
+      </div>
+
+      <div class="grid">
+        <label>Départ de la maison (jour J)
+          <input type="time" name="leaveHouseTimeDepartureDay" value="06:00">
+        </label>
+        <label>Heure de départ par défaut
+          <input type="time" name="defaultDepartureTime" value="09:00">
+        </label>
+        <label>Heure d'arrivée par défaut
+          <input type="time" name="defaultArrivalTime" value="18:00">
+        </label>
+      </div>
+
+      <h2>Étapes</h2>
+      <p><small>Une étape = la ville où vous dormez ce soir-là (un jour consécutif).
+        Laissez la date vide pour enchaîner automatiquement les jours.
+        Ajoutez un code pays (ex. <code>Avignon,FR</code>) pour lever une ambiguïté.</small></p>
+      <div id="stages"></div>
+      <button type="button" id="add-stage" class="secondary outline">+ Ajouter une étape</button>
+    </form>
+
+    <article id="result">
+      <h2>Lien du voyage</h2>
+      <input type="text" id="trip-url" readonly>
+      <div class="grid">
+        <button type="button" id="copy-url">Copier le lien</button>
+        <a id="open-url" href="#" role="button" class="secondary">Ouvrir le voyage</a>
+      </div>
+      <p id="copy-feedback" class="copy-feedback" hidden>Lien copié ✓</p>
+    </article>
+  </main>
+
+  <script src="config-url.js"></script>
+  <script src="builder.js"></script>
+</body>
+</html>

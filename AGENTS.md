@@ -40,7 +40,7 @@ There is **no automated testing framework** (Jest, Mocha, etc.) installed in thi
 ### Core Principles
 1. **Vanilla JS Only**: Do not introduce any frontend frameworks, virtual DOMs, or NPM packages. Stick to standard Browser APIs (`fetch`, `localStorage`, `document.getElementById`).
 2. **Single Source of Truth**: The core logic lives entirely in `app.js`. Maintain its organization by keeping sections clearly separated by header comments (`// ---- Section X ----`).
-3. **Configuration**: The app relies on a `TRIP` object defined in a `config.js` file (which is gitignored). Use `config.example.js` as the reference for the data structure.
+3. **Configuration**: The app reads a `TRIP` object. It can come from the URL (`index.html#trip=<base64url(JSON)>`, decoded by `config-url.js`) or, as a fallback, from a gitignored `config.js`. The URL config wins. `builder.html` + `builder.js` provide a form to generate shareable trip links. Use `config.example.js` as the reference for the `TRIP` data structure.
 4. **KISS & Optimal Code**: Always write code that is optimal, simple, and straightforward (Keep It Simple, Stupid). Avoid over-engineering at all costs.
 
 ### Variables and Naming Conventions
